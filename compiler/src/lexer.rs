@@ -1,6 +1,5 @@
-use core::cmp::Ordering;
-
 use alloc::fmt::{Display, Formatter, Result};
+use core::cmp::Ordering;
 use logos::{Lexer, Logos, Skip};
 
 #[derive(Default, Clone)]
@@ -13,10 +12,6 @@ pub struct LexerState {
 pub struct Pos {
     pub line: u32,
     pub column: u32,
-}
-
-impl Pos {
-    const STUPID_TODO: Self = Pos { line: 0, column: 0 };
 }
 
 impl Display for Pos {
@@ -32,26 +27,6 @@ impl PartialOrd for Pos {
             ord => return ord,
         }
         self.column.partial_cmp(&other.column)
-    }
-
-    fn lt(&self, other: &Self) -> bool {
-        self.partial_cmp(other)
-            .is_some_and(core::cmp::Ordering::is_lt)
-    }
-
-    fn le(&self, other: &Self) -> bool {
-        self.partial_cmp(other)
-            .is_some_and(core::cmp::Ordering::is_le)
-    }
-
-    fn gt(&self, other: &Self) -> bool {
-        self.partial_cmp(other)
-            .is_some_and(core::cmp::Ordering::is_gt)
-    }
-
-    fn ge(&self, other: &Self) -> bool {
-        self.partial_cmp(other)
-            .is_some_and(core::cmp::Ordering::is_ge)
     }
 }
 
@@ -168,19 +143,6 @@ fn newline_callback(lex: &mut Lexer<Token>) -> Skip {
     lex.extras.pos.column = lex.span().end as u32;
     lex.extras.seen_new_line = true;
     Skip
-}
-
-pub trait CurrentLexerPos {
-    fn pos(&self) -> Pos;
-}
-
-impl<'src> CurrentLexerPos for Lexer<'src, Token> {
-    fn pos(&self) -> Pos {
-        Pos {
-            line: self.extras.pos.line,
-            column: self.span().end as u32 - self.extras.pos.column,
-        }
-    }
 }
 
 impl Display for Token {

@@ -11,12 +11,17 @@ pub struct Memory<'src> {
 impl<'src> Memory<'src> {
     pub const EMPTY: Self = Memory { stack: Vec::new() };
 
+    /// Binds a new variable to a given value
     pub fn bind_var(&mut self, var: &'src str, value: Value) {
         self.stack.push((var, value));
     }
+
+    /// Pops a variable from the stack of variable
     pub fn pop_var(&mut self) {
         self.stack.pop();
     }
+
+    ///
     pub fn get_value(&self, var: &'src str) -> Value {
         self.stack
             .iter()
@@ -27,6 +32,7 @@ impl<'src> Memory<'src> {
                 |(_, v)| v.clone(),
             )
     }
+
     pub fn get_ref_value(&self, var: &'src str) -> &Value {
         self.stack
             .iter()
@@ -37,6 +43,7 @@ impl<'src> Memory<'src> {
                 |(_, v)| v,
             )
     }
+
     pub fn get_ref_mut_value(&mut self, var: &'src str) -> &mut Value {
         self.stack
             .iter_mut()
@@ -47,10 +54,12 @@ impl<'src> Memory<'src> {
                 |(_, v)| v,
             )
     }
+
     pub fn drop(&mut self, var: &'src str) {
         let index_var = self.stack.iter().position(|(x, _)| x == &var).unwrap();
         self.stack.remove(index_var);
     }
+
     pub fn get_index_value(&self, index: ExprId) -> Value {
         todo!()
         // let Index { var, index } = index;
@@ -78,23 +87,21 @@ impl<'src> Memory<'src> {
     }
 
     // Push operation of this form : [index].push([arg])
-    pub fn push_method(&mut self, index: ExprId, arg: ExprId) {
-        // let Index { var, index } = index;
-        // let arg_value = self.get_value(arg);
-        // let index_values: Vec<Value> = index.iter().map(|y| self.get_value(*y)).collect();
-        // let mut value = self.get_ref_mut_value(var);
-        // for v in index_values {
-        //     if let Value::Array(array) = value
-        //         && let Value::Constant(Constant::Int(i)) = v
-        //     {
-        //         value = &mut array[i as usize];
-        //     } else {
-        //         unreachable!("Indexing inside a non array OR with not an integer.")
-        //     }
-        // }
-        // if let Value::Array(array) = value {
-        //     array.push(arg_value);
-        // }
+    pub fn push_method(&mut self, var: &'src str, index_values: VecDeque<Value>, arg_value: Value) {
+        let mut value = self.get_ref_mut_value(var);
+        for v in index_values {
+            if let Value::Array(array) = value
+                && let Value::Constant(Constant::Int(i)) = v
+            {
+                value = &mut array[i as usize];
+            } else {
+                unreachable!("Indexing inside a non array OR with not an integer.")
+            }
+        }
+        let Value::Array(array) = value else {
+            panic!("Push method not on an array")
+        };
+        array.push_back(arg_value);
     }
 
     // Replace operation of this form : var[index].replace(arg)
@@ -112,25 +119,22 @@ impl<'src> Memory<'src> {
         core::mem::replace(value, arg)
     }
 
-    // Pop operation of this form : [index].pop()
-    pub fn pop_method(&mut self, index: ExprId) -> Value {
-        todo!()
-        // let Index { var, index } = index;
-        // let index_var = self.stack.iter().position(|(x, _)| x == &var).unwrap();
-        // let (x, mut var_value) = core::mem::take(&mut self.stack[index_var]);
-        // let index_vec: VecDeque<usize> = index
-        //     .into_iter()
-        //     .map(|y| {
-        //         if let Value::Constant(Constant::Int(i)) = self.get_value(y) {
-        //             i as usize
-        //         } else {
-        //             unreachable!("")
-        //         }
-        //     })
-        //     .collect();
-        // let last_value = var_value.pop(index_vec);
-        // self.stack[index_var] = (x, var_value);
-        // last_value
+    // Pop operation of this form : var[index].pop()
+    pub fn pop_method(&mut self, var: &'src str, index: VecDeque<Value>) -> Value {
+        let mut value = self.get_ref_mut_value(var);
+        for v in index {
+            if let Value::Array(array) = value
+                && let Value::Constant(Constant::Int(i)) = v
+            {
+                value = &mut array[i as usize];
+            } else {
+                unreachable!("Indexing inside a non array OR with not an integer.")
+            }
+        }
+        let Value::Array(array) = value else {
+            panic!("")
+        };
+        array.pop_back().unwrap()
     }
 
     pub(crate) fn len_method(&self, index: ExprId) -> usize {

@@ -20,7 +20,6 @@ pub struct Interpreter<'src, T: SmolAPI> {
     api: T,
 
     keep_history: bool,
-
     history: Vec<CheckPoint<'src>>,
     pub step: usize,
 
@@ -57,7 +56,7 @@ impl<'src, T: SmolAPI> Interpreter<'src, T> {
             api,
         }
     }
-    pub fn checkpoint(&self) -> CheckPoint<'src> {
+    fn checkpoint(&self) -> CheckPoint<'src> {
         CheckPoint {
             prev_program_counter: self.prev_program_counter,
             program_counter: self.program_counter,
@@ -67,7 +66,7 @@ impl<'src, T: SmolAPI> Interpreter<'src, T> {
             memory: self.memory.clone(),
         }
     }
-    pub fn restore(&mut self, checkpoint: CheckPoint<'src>) {
+    fn restore(&mut self, checkpoint: CheckPoint<'src>) {
         self.prev_program_counter = checkpoint.prev_program_counter;
         self.program_counter = checkpoint.program_counter;
         self.call_stack = checkpoint.call_stack;
@@ -153,7 +152,6 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 self.ret()
             }
             Var => {
-                // TODO change this if
                 let name = self.ast.get_slice(self.program_counter);
                 self.values_stack.push(self.memory.get_value(name));
                 self.ret()
@@ -232,7 +230,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 self.ret()
             }
             Index { body, index } => {
-                if Var == self.ast.exprs[index] {
+                if Var == self.ast.exprs[body] {
                     if self.prev_program_counter == index {
                         let index_value = self.values_stack.pop().unwrap();
                         self.values_stack
@@ -267,18 +265,29 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 args,
             } => {
                 if self.prev_program_counter == index {
-                    self.call(index);
+                    self.call(args);
                     Some(())
                 } else if self.prev_program_counter == args {
-                    // TODO fix this
-                    let var = ExprId(0);
+                    let var = self.get_var_from_index(index);
+                    let arg_values = self.values_stack.pop().unwrap();
+                    let Value::Array(mut arg_values) = arg_values else {
+                        panic!("This should be prevented by type checking.")
+                    };
+
+                    let index_values = self.values_stack.pop().unwrap();
+                    let Value::Array(index_values) = index_values else {
+                        panic!("This should be prevented by type checking.")
+                    };
+
                     match method {
                         Method::Push => {
-                            self.memory.push_method(index, var);
+                            let arg_value = arg_values.pop_front().unwrap();
+                            self.memory.push_method(var, index_values, arg_value);
                             self.values_stack.push(Value::Constant(Constant::Unit));
                         }
                         Method::Pop => {
-                            self.memory.pop_method(index);
+                            let pop_value = self.memory.pop_method(var, index_values);
+                            self.values_stack.push(pop_value);
                         }
                         Method::Replace => {
                             todo!()
@@ -292,8 +301,14 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                     };
                     self.ret()
                 } else {
-                    self.call(args);
-                    Some(())
+                    if Var == self.ast.exprs[index] {
+                        self.call(index);
+                        self.values_stack.push(Value::Array(VecDeque::new()));
+                        self.ret()
+                    } else {
+                        self.call(index);
+                        Some(())
+                    }
                 }
             }
             APICall { name, args } => {
@@ -311,29 +326,36 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                     Some(())
                 }
             }
-            FunCall { name, args } => {
+            FunCall { name, mut args } => {
                 let fun_id = self.get_fun(name);
-                let Decl { mut args, expr, .. } = self.ast.exprs[fun_id] else {
+                let Decl {
+                    args: mut args_fn,
+                    expr,
+                    ..
+                } = self.ast.exprs[fun_id]
+                else {
                     panic!("This should be prevented by type checking.")
                 };
+                // Go back from the function call
                 if self.prev_program_counter == expr {
                     while let Tuple { head: _, tail, .. } = self.ast.exprs[args] {
                         self.memory.pop_var();
                         args = tail;
                     }
                     self.ret()
+                // Go back from arguments evaluation
                 } else if self.prev_program_counter == args {
                     let Value::Array(args_value) = self.values_stack.pop().unwrap() else {
                         panic!("This should be prevented by type checking.")
                     };
                     for value in args_value.into_iter() {
-                        if let Tuple { head, tail, .. } = self.ast.exprs[args]
+                        if let Tuple { head, tail, .. } = self.ast.exprs[args_fn]
                             && let TypeInfo { expr, t: _, .. } = self.ast.exprs[head]
                             && Var == self.ast.exprs[expr]
                         {
                             let var = self.ast.get_slice(expr);
                             self.memory.bind_var(var, value);
-                            args = tail;
+                            args_fn = tail;
                         } else {
                             panic!("This should be prevented by type checking.")
                         };
@@ -368,10 +390,18 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                         panic!("This should be prevented by type checking.")
                     };
                     let var = self.get_var_from_index(index);
-                    self.memory.replace_method(var, index_values, expr_value);
+                    self.values_stack.push(self.memory.replace_method(
+                        var,
+                        index_values,
+                        expr_value,
+                    ));
                     self.ret()
                 } else {
                     self.call(index);
+                    self.values_stack.push(Value::Array(VecDeque::new()));
+                    if Var == self.ast.exprs[index] {
+                        self.ret();
+                    }
                     Some(())
                 }
             }
