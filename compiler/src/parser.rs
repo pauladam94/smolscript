@@ -86,17 +86,6 @@ impl<'a, 'src> Parser<'a, 'src> {
         }
     }
 
-    // pub fn parse_str(&mut self, s: &str) -> Option<Span> {
-    //     let _ = self.bump()?;
-    //     let slice = self.slice();
-    //     let span = self.span();
-    //     if slice == s {
-    //         Some(span)
-    //     } else {
-    //         self.new_error(format!("expecting '{}' but got '{}'", s, slice), span);
-    //         None
-    //     }
-    // }
     pub fn parse_token(&mut self, token: Token) -> Option<Span> {
         let next_token = self.bump()?;
         if next_token == token {
@@ -404,7 +393,7 @@ impl<'a, 'src> Parser<'a, 'src> {
         }
     }
 
-    /// Pratt Parsing Algorithm following the pseudo code in this
+    /// Pratt Parsing Algorithm with the same idea as the pseudo code in this
     /// [wikipedia page](https://en.wikipedia.org/wiki/Operator-precedence_parser)
     ///
     /// ex: x + 12
@@ -455,6 +444,7 @@ impl<'a, 'src> Parser<'a, 'src> {
             Some(expr)
         }
     }
+
     pub fn parse_decl(&mut self) -> Option<ExprId> {
         let fn_span = self.span();
         let name_span = self.parse_token(Token::Identifier)?;

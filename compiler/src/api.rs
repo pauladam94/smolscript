@@ -32,7 +32,7 @@ pub trait SmolAPI {
 
 /*
 // card = active card
-Wren code
+ Wren code
 
 widget.onClick = Fn.new {
   cards[3].setActive()

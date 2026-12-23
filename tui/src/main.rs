@@ -29,6 +29,7 @@ pub struct State<'src, T: SmolAPI> {
     source_file: &'src str,
     ast: AST<'src>,
     ast_type_checked: AST<'src>,
+    interpreter_stopped: bool,
     interpreter: Interpreter<'src, T>,
 }
 
@@ -45,9 +46,10 @@ impl<'src, T: SmolAPI> State<'src, T> {
             scrollbar: ScrollbarState::new(4000),
             tabs_selection: 0,
             source_file,
+            ast_type_checked,
+            interpreter_stopped: false,
             interpreter: Interpreter::new(ast.clone(), true, api),
             ast,
-            ast_type_checked,
         }
     }
 
@@ -58,10 +60,13 @@ impl<'src, T: SmolAPI> State<'src, T> {
             return;
         } {
             Input::InterpreterNext => {
-                self.interpreter.next();
+                if !self.interpreter_stopped && None == self.interpreter.next() {
+                    self.interpreter_stopped = true;
+                }
             }
             Input::InterpreterBack => {
                 self.interpreter.next_back();
+                self.interpreter_stopped = false;
             }
             Input::TabRight => {
                 self.scrollbar = self.scrollbar.position(0);
@@ -134,7 +139,7 @@ impl<T: SmolAPI> Widget for &State<'_, T> {
                     .block(Block::bordered())
                     .render(left, buf);
 
-                Paragraph::new(format!("{}", self.interpreter.memory))
+                Paragraph::new(format!("{}", self.interpreter.state.memory))
                     .scroll((self.scrollbar.get_position() as u16, 0))
                     .block(Block::bordered())
                     .render(right, buf);

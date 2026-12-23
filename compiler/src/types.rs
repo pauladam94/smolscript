@@ -15,13 +15,13 @@ impl ArenaId for TypeId {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum TypeNode {
+    #[default]
+    Unit,
     U64,
     U32,
     U16,
     U8,
     Bool,
-    #[default]
-    Unit,
     Array(TypeId),
     Tuple {
         head: TypeId,

@@ -1,4 +1,7 @@
-use crate::{counter_alloc::{CounterAlloc, PPBytes}, test_api::TestAPI};
+use crate::{
+    counter_alloc::{CounterAlloc, PPBytes},
+    test_api::TestAPI,
+};
 use colored::Colorize;
 use compiler::{ast_interpreter::interpreter::Interpreter, parser, type_check};
 use std::{error::Error, sync::atomic::Ordering};
@@ -26,21 +29,28 @@ pub fn print_allocation(s: &str) {
 #[test]
 pub fn run_one_file() -> Result<(), Box<dyn Error>> {
     // let file = include_str!("../../examples/comments_simple.smol");
-    let file = include_str!("../../examples/fibo_rec.smol");
+    // let file = include_str!("../../examples/fibo_rec.smol");
+    let file = include_str!("../../examples/fibo_imp.smol");
     // let file = include_str!("../../examples/simple_let.smol");
     print_allocation("BEGINS");
 
     let mut ast = parser(file)?;
     print_allocation("After Parsing");
 
-    let ast_type_checked = type_check(&mut ast);
+    let type_checking_info = type_check(&mut ast);
     print_allocation("After Type checking");
 
     let mut interpreter = Interpreter::new(ast, false, TestAPI {});
-    print_allocation("After Interpreting creation");
+    print_allocation("Interpreter creation");
+    // println!("| sizeof Interpreter struct : {}", size_of::<Interpreter<TestAPI>>());
 
     for _ in &mut interpreter {}
     print_allocation("After Interpreting ast_type_checked");
+
+    println!("call stack len : {}, sizeof : {}", interpreter.state.call_stack.len(), size_of::<compiler::ast::ExprId>());
+    println!("values stack len : {}, sizeof : {}", interpreter.state.values.len(), size_of::<compiler::ast::ExprId>());
+    println!("call stack len : {}, sizeof : {}", interpreter.state.memory.len(), size_of::<compiler::ast::ExprId>());
+
 
     let value = interpreter.get_value().unwrap();
 

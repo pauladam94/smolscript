@@ -6,13 +6,20 @@ use crate::{
 use alloc::{collections::VecDeque, string::ToString, vec::Vec};
 
 #[derive(Debug, Clone)]
-struct CheckPoint<'src> {
-    prev_program_counter: ExprId,
-    program_counter: ExprId,
-    call_stack: Vec<ExprId>,
-    values_stack: Vec<Value>,
-    fun_decl: Vec<ExprId>,
-    memory: Memory<'src>,
+pub enum Mode {
+    CBV,
+    CBN,
+}
+
+#[derive(Debug, Clone)]
+pub struct State<'src> {
+    pub prev_program_counter: ExprId,
+    pub program_counter: ExprId,
+    pub call_stack: Vec<ExprId>,
+    pub modes: Vec<Mode>,
+    pub values: Vec<Value>,
+    pub functions: Vec<ExprId>,
+    pub memory: Memory<'src>,
 }
 
 #[derive(Debug, Clone)]
@@ -20,81 +27,56 @@ pub struct Interpreter<'src, T: SmolAPI> {
     api: T,
 
     keep_history: bool,
-    history: Vec<CheckPoint<'src>>,
+    history: Vec<State<'src>>,
     pub step: usize,
 
     pub ast: AST<'src>,
 
-    // All the data needed to be stored to do a checkpoint.
-    pub prev_program_counter: ExprId,
-    pub program_counter: ExprId,
-    pub call_stack: Vec<ExprId>,
-    pub values_stack: Vec<Value>,
-    pub fun_decl: Vec<ExprId>,
-    pub memory: Memory<'src>,
+    pub state: State<'src>,
 }
 
 impl<'src, T: SmolAPI> Interpreter<'src, T> {
     pub fn new(ast: AST<'src>, keep_history: bool, api: T) -> Self {
         let program_counter = ast.root;
         Self {
+            api,
             keep_history,
             history: Vec::new(),
 
             ast,
             step: 0,
-
-            prev_program_counter: program_counter,
-            program_counter,
-            call_stack: Vec::new(),
-            values_stack: Vec::new(),
-
-            fun_decl: Vec::new(),
-
-            memory: Memory::EMPTY,
-
-            api,
+            state: State {
+                prev_program_counter: program_counter,
+                program_counter,
+                call_stack: Vec::new(),
+                values: Vec::new(),
+                modes: Vec::new(),
+                functions: Vec::new(),
+                memory: Memory { stack: Vec::new() },
+            },
         }
-    }
-    fn checkpoint(&self) -> CheckPoint<'src> {
-        CheckPoint {
-            prev_program_counter: self.prev_program_counter,
-            program_counter: self.program_counter,
-            call_stack: self.call_stack.clone(),
-            values_stack: self.values_stack.clone(),
-            fun_decl: self.fun_decl.clone(),
-            memory: self.memory.clone(),
-        }
-    }
-    fn restore(&mut self, checkpoint: CheckPoint<'src>) {
-        self.prev_program_counter = checkpoint.prev_program_counter;
-        self.program_counter = checkpoint.program_counter;
-        self.call_stack = checkpoint.call_stack;
-        self.values_stack = checkpoint.values_stack;
-        self.fun_decl = checkpoint.fun_decl;
-        self.memory = checkpoint.memory;
     }
     pub fn get_value(&mut self) -> Option<Value> {
-        if self.values_stack.len() == 1 {
-            Some(self.values_stack.pop().unwrap())
+        if self.state.values.len() == 1 {
+            Some(self.state.values.pop().unwrap())
         } else {
             None
         }
     }
     pub fn jump(&mut self, pc: ExprId) {
-        self.prev_program_counter = self.program_counter;
-        self.program_counter = pc;
+        self.state.prev_program_counter = self.state.program_counter;
+        self.state.program_counter = pc;
     }
     pub fn call(&mut self, pc: ExprId) {
-        self.call_stack.push(self.program_counter);
+        self.state.call_stack.push(self.state.program_counter);
         self.jump(pc);
     }
     pub fn ret(&mut self) -> Option<()> {
-        if self.call_stack.is_empty() {
+        if self.state.call_stack.is_empty() {
             None
         } else {
-            self.prev_program_counter = self.program_counter;
-            self.program_counter = self.call_stack.pop().unwrap();
+            self.state.prev_program_counter = self.state.program_counter;
+            self.state.program_counter = self.state.call_stack.pop().unwrap();
             Some(())
         }
     }
@@ -102,7 +84,8 @@ impl<'src, T: SmolAPI> Interpreter<'src, T> {
     fn get_fun(&self, function_name: ExprId) -> ExprId {
         let function_name = self.ast.get_slice(function_name);
         let function_id = self
-            .fun_decl
+            .state
+            .functions
             .iter()
             .rev()
             .find(|fun_id| {
@@ -129,8 +112,7 @@ impl<T: SmolAPI> DoubleEndedIterator for Interpreter<'_, T> {
         if !self.keep_history {
             panic!("We choosed to not keep history here.");
         }
-        let checkpoint = self.history.pop()?;
-        self.restore(checkpoint);
+        self.state = self.history.pop()?;
         self.step -= 1;
         Some(())
     }
@@ -141,34 +123,33 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
 
     // todo break this function into multiple function
     fn next(&mut self) -> Option<()> {
-        let checkpoint = self.checkpoint();
-        self.history.push(checkpoint);
+        self.history.push(self.state.clone());
         self.step += 1;
         use crate::ast::ExprNode::*;
-        match self.ast.exprs[self.program_counter] {
+        match self.ast.exprs[self.state.program_counter] {
             Decl { .. } => {
-                self.fun_decl.push(self.program_counter);
-                self.values_stack.push(Value::Constant(Constant::Unit));
+                self.state.functions.push(self.state.program_counter);
+                self.state.values.push(Value::Constant(Constant::Unit));
                 self.ret()
             }
             Var => {
-                let name = self.ast.get_slice(self.program_counter);
-                self.values_stack.push(self.memory.get_value(name));
+                let name = self.ast.get_slice(self.state.program_counter);
+                self.state.values.push(self.state.memory.get_value(name));
                 self.ret()
             }
             Seq { fst, snd } => {
-                if self.prev_program_counter == fst {
+                if self.state.prev_program_counter == fst {
+                    let _ = self.state.values.pop().unwrap();
                     self.call(snd);
                     Some(())
-                } else if self.prev_program_counter == snd {
-                    let snd_value = self.values_stack.pop().unwrap();
-                    let _fst_value = self.values_stack.pop().unwrap();
+                } else if self.state.prev_program_counter == snd {
+                    let snd_value = self.state.values.pop().unwrap();
 
-                    self.values_stack.push(snd_value);
+                    self.state.values.push(snd_value);
                     if let Let { .. } = self.ast.exprs[fst] {
-                        self.memory.pop_var();
+                        self.state.memory.pop_var();
                     } else if let Decl { .. } = self.ast.exprs[fst] {
-                        self.fun_decl.pop();
+                        self.state.functions.pop();
                     }
                     self.ret()
                 } else {
@@ -177,18 +158,19 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             Array { head, tail } => {
-                if self.prev_program_counter == head {
+                if self.state.prev_program_counter == head {
                     self.call(tail);
                     Some(())
-                } else if self.prev_program_counter == tail {
-                    let tail_value = self.values_stack.pop().unwrap();
-                    let head_value = self.values_stack.pop().unwrap();
+                } else if self.state.prev_program_counter == tail {
+                    let tail_value = self.state.values.pop().unwrap();
+                    let head_value = self.state.values.pop().unwrap();
 
                     if let Value::Array(mut arr) = tail_value {
                         arr.push_front(head_value);
-                        self.values_stack.push(Value::Array(arr));
+                        self.state.values.push(Value::Array(arr));
                     } else {
-                        self.values_stack
+                        self.state
+                            .values
                             .push(Value::Array(VecDeque::from([head_value, tail_value])));
                     }
                     self.ret()
@@ -198,18 +180,19 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             Tuple { head, tail } => {
-                if self.prev_program_counter == head {
+                if self.state.prev_program_counter == head {
                     self.call(tail);
                     Some(())
-                } else if self.prev_program_counter == tail {
-                    let tail_value = self.values_stack.pop().unwrap();
-                    let head_value = self.values_stack.pop().unwrap();
+                } else if self.state.prev_program_counter == tail {
+                    let tail_value = self.state.values.pop().unwrap();
+                    let head_value = self.state.values.pop().unwrap();
 
                     if let Value::Array(mut arr) = tail_value {
                         arr.push_front(head_value);
-                        self.values_stack.push(Value::Array(arr));
+                        self.state.values.push(Value::Array(arr));
                     } else {
-                        self.values_stack
+                        self.state
+                            .values
                             .push(Value::Array(VecDeque::from([head_value, tail_value])));
                     }
                     self.ret()
@@ -226,14 +209,15 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 let Some(widget_text) = self.api.get_text(widget_handle) else {
                     panic!("This should be prevented by type checking.")
                 };
-                self.values_stack.push(Value::Text(widget_text.to_string()));
+                self.state.values.push(Value::Text(widget_text.to_string()));
                 self.ret()
             }
             Index { body, index } => {
                 if Var == self.ast.exprs[body] {
-                    if self.prev_program_counter == index {
-                        let index_value = self.values_stack.pop().unwrap();
-                        self.values_stack
+                    if self.state.prev_program_counter == index {
+                        let index_value = self.state.values.pop().unwrap();
+                        self.state
+                            .values
                             .push(Value::Array(VecDeque::from([index_value])));
                         self.ret()
                     } else {
@@ -241,17 +225,17 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                         Some(())
                     }
                 } else {
-                    if self.prev_program_counter == body {
+                    if self.state.prev_program_counter == body {
                         self.call(index);
                         Some(())
-                    } else if self.prev_program_counter == index {
-                        let index_value = self.values_stack.pop().unwrap();
-                        let body_values = self.values_stack.pop().unwrap();
+                    } else if self.state.prev_program_counter == index {
+                        let index_value = self.state.values.pop().unwrap();
+                        let body_values = self.state.values.pop().unwrap();
                         let Value::Array(mut body_values) = body_values else {
                             panic!("This should be prevented by type checking.")
                         };
                         body_values.push_back(index_value);
-                        self.values_stack.push(Value::Array(body_values));
+                        self.state.values.push(Value::Array(body_values));
                         self.ret()
                     } else {
                         self.call(body);
@@ -264,17 +248,17 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 method,
                 args,
             } => {
-                if self.prev_program_counter == index {
+                if self.state.prev_program_counter == index {
                     self.call(args);
                     Some(())
-                } else if self.prev_program_counter == args {
+                } else if self.state.prev_program_counter == args {
                     let var = self.get_var_from_index(index);
-                    let arg_values = self.values_stack.pop().unwrap();
+                    let arg_values = self.state.values.pop().unwrap();
                     let Value::Array(mut arg_values) = arg_values else {
                         panic!("This should be prevented by type checking.")
                     };
 
-                    let index_values = self.values_stack.pop().unwrap();
+                    let index_values = self.state.values.pop().unwrap();
                     let Value::Array(index_values) = index_values else {
                         panic!("This should be prevented by type checking.")
                     };
@@ -282,20 +266,21 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                     match method {
                         Method::Push => {
                             let arg_value = arg_values.pop_front().unwrap();
-                            self.memory.push_method(var, index_values, arg_value);
-                            self.values_stack.push(Value::Constant(Constant::Unit));
+                            self.state.memory.push_method(var, index_values, arg_value);
+                            self.state.values.push(Value::Constant(Constant::Unit));
                         }
                         Method::Pop => {
-                            let pop_value = self.memory.pop_method(var, index_values);
-                            self.values_stack.push(pop_value);
+                            let pop_value = self.state.memory.pop_method(var, index_values);
+                            self.state.values.push(pop_value);
                         }
                         Method::Replace => {
                             todo!()
                             // self.memory.replace_method(index, var, todo!());
                         }
                         Method::Len => {
-                            let len_value = self.memory.len_method(index);
-                            self.values_stack
+                            let len_value = self.state.memory.len_method(index);
+                            self.state
+                                .values
                                 .push(Value::Constant(Constant::Int(len_value as u32)));
                         }
                     };
@@ -303,7 +288,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 } else {
                     if Var == self.ast.exprs[index] {
                         self.call(index);
-                        self.values_stack.push(Value::Array(VecDeque::new()));
+                        self.state.values.push(Value::Array(VecDeque::new()));
                         self.ret()
                     } else {
                         self.call(index);
@@ -312,7 +297,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             APICall { name, args } => {
-                if self.prev_program_counter == args {
+                if self.state.prev_program_counter == args {
                     let name = self.ast.get_slice(name);
                     match name {
                         "get_fun" => {}
@@ -337,15 +322,15 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                     panic!("This should be prevented by type checking.")
                 };
                 // Go back from the function call
-                if self.prev_program_counter == expr {
+                if self.state.prev_program_counter == expr {
                     while let Tuple { head: _, tail, .. } = self.ast.exprs[args] {
-                        self.memory.pop_var();
+                        self.state.memory.pop_var();
                         args = tail;
                     }
                     self.ret()
                 // Go back from arguments evaluation
-                } else if self.prev_program_counter == args {
-                    let Value::Array(args_value) = self.values_stack.pop().unwrap() else {
+                } else if self.state.prev_program_counter == args {
+                    let Value::Array(args_value) = self.state.values.pop().unwrap() else {
                         panic!("This should be prevented by type checking.")
                     };
                     for value in args_value.into_iter() {
@@ -354,7 +339,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                             && Var == self.ast.exprs[expr]
                         {
                             let var = self.ast.get_slice(expr);
-                            self.memory.bind_var(var, value);
+                            self.state.memory.bind_var(var, value);
                             args_fn = tail;
                         } else {
                             panic!("This should be prevented by type checking.")
@@ -368,11 +353,11 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             Let { var, t, expr } => {
-                if self.prev_program_counter == expr {
-                    let expr_value = self.values_stack.pop().unwrap();
+                if self.state.prev_program_counter == expr {
+                    let expr_value = self.state.values.pop().unwrap();
                     let var = self.ast.get_slice(var);
-                    self.memory.bind_var(var, expr_value);
-                    self.values_stack.push(Value::Constant(Constant::Unit));
+                    self.state.memory.bind_var(var, expr_value);
+                    self.state.values.push(Value::Constant(Constant::Unit));
                     self.ret()
                 } else {
                     self.call(expr);
@@ -380,25 +365,26 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             Assign { index, expr } => {
-                if self.prev_program_counter == index {
+                if self.state.prev_program_counter == index {
                     self.call(expr);
                     Some(())
-                } else if self.prev_program_counter == expr {
-                    let expr_value = self.values_stack.pop().unwrap();
-                    let index_values = self.values_stack.pop().unwrap();
+                } else if self.state.prev_program_counter == expr {
+                    let expr_value = self.state.values.pop().unwrap();
+                    let index_values = self.state.values.pop().unwrap();
                     let Value::Array(index_values) = index_values else {
                         panic!("This should be prevented by type checking.")
                     };
                     let var = self.get_var_from_index(index);
-                    self.values_stack.push(self.memory.replace_method(
+                    self.state.values.push(self.state.memory.replace_method(
                         var,
                         index_values,
                         expr_value,
                     ));
                     self.ret()
                 } else {
+
                     self.call(index);
-                    self.values_stack.push(Value::Array(VecDeque::new()));
+                    self.state.values.push(Value::Array(VecDeque::new()));
                     if Var == self.ast.exprs[index] {
                         self.ret();
                     }
@@ -406,19 +392,19 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             While { cond, body } => {
-                if self.prev_program_counter == cond {
-                    let cond_value = self.values_stack.pop().unwrap();
+                if self.state.prev_program_counter == cond {
+                    let cond_value = self.state.values.pop().unwrap();
                     if let Value::Constant(Constant::Bool(true)) = cond_value {
                         self.call(body);
                         Some(())
                     } else if let Value::Constant(Constant::Bool(false)) = cond_value {
-                        self.values_stack.push(Value::Constant(Constant::Unit));
+                        self.state.values.push(Value::Constant(Constant::Unit));
                         self.ret()
                     } else {
                         panic!("Expecting a boolean but got '{}'.", cond_value)
                     }
-                } else if self.prev_program_counter == body {
-                    let _ = self.values_stack.pop().unwrap();
+                } else if self.state.prev_program_counter == body {
+                    let _ = self.state.values.pop().unwrap();
                     self.call(cond);
                     Some(())
                 } else {
@@ -427,8 +413,8 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             If { cond, yes, no } => {
-                if self.prev_program_counter == cond {
-                    let cond_value = self.values_stack.pop().unwrap();
+                if self.state.prev_program_counter == cond {
+                    let cond_value = self.state.values.pop().unwrap();
                     if let Value::Constant(Constant::Bool(true)) = cond_value {
                         self.call(yes);
                         Some(())
@@ -438,7 +424,9 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                     } else {
                         panic!("Expecting a boolean but got '{}'.", cond_value)
                     }
-                } else if self.prev_program_counter == yes || self.prev_program_counter == no {
+                } else if self.state.prev_program_counter == yes
+                    || self.state.prev_program_counter == no
+                {
                     self.ret()
                 } else {
                     self.call(cond);
@@ -446,22 +434,23 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             Text => {
-                let s = self.ast.get_slice(self.program_counter);
-                self.values_stack.push(Value::Text(s.to_string()));
+                let s = self.ast.get_slice(self.state.program_counter);
+                self.state.values.push(Value::Text(s.to_string()));
                 self.ret()
             }
             Const(value) => {
-                self.values_stack.push(Value::Constant(value));
+                self.state.values.push(Value::Constant(value));
                 self.ret()
             }
             BinaryOp { lhs, op, rhs } => {
-                if self.prev_program_counter == lhs {
+                if self.state.prev_program_counter == lhs {
                     self.call(rhs);
                     Some(())
-                } else if self.prev_program_counter == rhs {
-                    let rhs_value = self.values_stack.pop().unwrap();
-                    let lhs_value = self.values_stack.pop().unwrap();
-                    self.values_stack
+                } else if self.state.prev_program_counter == rhs {
+                    let rhs_value = self.state.values.pop().unwrap();
+                    let lhs_value = self.state.values.pop().unwrap();
+                    self.state
+                        .values
                         .push(lhs_value.compute_binary(op, rhs_value));
                     self.ret()
                 } else {
@@ -470,9 +459,9 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             UnaryOp { lhs, op } => {
-                if self.prev_program_counter == lhs {
-                    let lhs_value = self.values_stack.pop().unwrap();
-                    self.values_stack.push(lhs_value.compute_unary(op));
+                if self.state.prev_program_counter == lhs {
+                    let lhs_value = self.state.values.pop().unwrap();
+                    self.state.values.push(lhs_value.compute_unary(op));
                     self.ret()
                 } else {
                     self.call(lhs);
@@ -480,7 +469,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             TypeInfo { expr, .. } => {
-                if self.prev_program_counter == expr {
+                if self.state.prev_program_counter == expr {
                     self.ret()
                 } else {
                     self.call(expr);
@@ -488,11 +477,11 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
             }
             EmptyTuple => {
-                self.values_stack.push(Value::Array(VecDeque::new()));
+                self.state.values.push(Value::Array(VecDeque::new()));
                 self.ret()
             }
             EmptyVec => {
-                self.values_stack.push(Value::Array(VecDeque::new()));
+                self.state.values.push(Value::Array(VecDeque::new()));
                 self.ret()
             }
             Unknown => {

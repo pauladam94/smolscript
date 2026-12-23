@@ -9,7 +9,6 @@ pub struct Memory<'src> {
 }
 
 impl<'src> Memory<'src> {
-    pub const EMPTY: Self = Memory { stack: Vec::new() };
 
     /// Binds a new variable to a given value
     pub fn bind_var(&mut self, var: &'src str, value: Value) {
@@ -53,11 +52,6 @@ impl<'src> Memory<'src> {
                 || unreachable!("Variable '{var}' should be in the stack but is not find."),
                 |(_, v)| v,
             )
-    }
-
-    pub fn drop(&mut self, var: &'src str) {
-        let index_var = self.stack.iter().position(|(x, _)| x == &var).unwrap();
-        self.stack.remove(index_var);
     }
 
     pub fn get_index_value(&self, index: ExprId) -> Value {

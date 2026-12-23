@@ -5,6 +5,7 @@ use crate::ast_interpreter::memory::Memory;
 use crate::types::{TypeId, TypeView};
 use crate::utils::annotate::annotate;
 use crate::utils::pad::Pad;
+use alloc::format;
 use core::fmt::{Debug, Display, Formatter, Result, Write};
 use itertools::Itertools;
 
@@ -313,33 +314,33 @@ impl Display for Constant {
 impl<T: SmolAPI> Display for Interpreter<'_, T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         writeln!(f, "{}{}{}", "---\n", ">> At Step ", self.step)?;
-        writeln!(f, "PC : {}", self.program_counter.0)?;
+        writeln!(f, "PC : {}", self.state.program_counter.0)?;
         writeln!(
             f,
             "Stack Values : [{}]",
-            self.values_stack.iter().format(",")
+            self.state.values.iter().format(",")
         )?;
         writeln!(
             f,
             "{}",
             annotate(
                 self.ast.input,
-                self.ast.get_span(self.program_counter),
+                self.ast.get_span(self.state.program_counter),
                 "interpreter position"
             )
         )?;
         writeln!(f, "AST (exprs) :\n{:?}", self.ast.exprs)?;
         writeln!(f, "AST (types) :\n{:?}", self.ast.types)?;
-        writeln!(f, "{}\n{}", ">> Memory :", self.memory)?;
+        writeln!(f, "{}\n{}", ">> Memory :", self.state.memory)?;
         Ok(())
     }
 }
 
 impl<'src> Display for Memory<'src> {
     fn fmt(&self, f: &mut Formatter) -> Result {
-        write!(
+        writeln!(
             f,
-            "{}",
+            "VARS :\n{}",
             self.stack
                 .iter()
                 .format_with("\n", |(x, v), f| f(&format_args!("{x} = {v}")))
@@ -347,16 +348,6 @@ impl<'src> Display for Memory<'src> {
     }
 }
 
-// impl Display for ExprId {
-//     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-//         write!(f, "[{}]", self.0)
-//     }
-// }
-// impl Display for TypeId {
-//     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-//         write!(f, "[{}]", self.0)
-//     }
-// }
 impl Debug for ExprId {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         write!(f, "[{}]", self.0)
@@ -367,14 +358,3 @@ impl Debug for TypeId {
         write!(f, "[{}]", self.0)
     }
 }
-
-// impl core::fmt::Debug for AST<'_> {
-//     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-//         f.debug_struct("AST")
-//             .field("positions", &self.positions)
-//             .field("exprs", &self.exprs)
-//             .field("types", &self.types)
-//             .field("expr", &self.expr)
-//             .finish()
-//     }
-// }

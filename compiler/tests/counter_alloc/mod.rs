@@ -22,16 +22,14 @@ unsafe impl GlobalAlloc for CounterAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let ret = unsafe { System.alloc(layout) };
         if !ret.is_null() {
-            let new_allocated = self.allocated.fetch_add(layout.size(), Relaxed) + layout.size();
+            let new_allocated = self.allocated.fetch_add(layout.size(), Relaxed);
             self.max_allocated.fetch_max(new_allocated, Relaxed);
         }
         ret
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        unsafe {
-            System.dealloc(ptr, layout);
-        }
+        unsafe { System.dealloc(ptr, layout) };
         self.allocated.fetch_sub(layout.size(), Relaxed);
     }
 }
