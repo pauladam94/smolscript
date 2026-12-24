@@ -47,9 +47,9 @@ pub fn run_one_file() -> Result<(), Box<dyn Error>> {
     for _ in &mut interpreter {}
     print_allocation("After Interpreting ast_type_checked");
 
-    println!("call stack len : {}, sizeof : {}", interpreter.state.call_stack.len(), size_of::<compiler::ast::ExprId>());
+    println!("call stack len : {}, sizeof : {}", interpreter.state.frames.len(), size_of::<compiler::ast::ExprId>());
     println!("values stack len : {}, sizeof : {}", interpreter.state.values.len(), size_of::<compiler::ast::ExprId>());
-    println!("call stack len : {}, sizeof : {}", interpreter.state.memory.len(), size_of::<compiler::ast::ExprId>());
+    // println!("call stack len : {}, sizeof : {}", interpreter.state.memory.stack.len(), size_of::<compiler::ast::ExprId>());
 
 
     let value = interpreter.get_value().unwrap();

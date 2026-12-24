@@ -311,6 +311,7 @@ impl<'a, 'src> Parser<'a, 'src> {
             // ex: x[y + 2] = 12
             // ex: z.len()
             // ex: f(x, y, 12)
+            // TODO : ex: x : int
             Some(Token::Identifier) => {
                 let ident = self.alloc_expr(Var, self.span());
                 match self.peek() {

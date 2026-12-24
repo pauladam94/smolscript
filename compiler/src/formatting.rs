@@ -1,6 +1,6 @@
 use crate::api::SmolAPI;
 use crate::ast::{AST, Binary, Constant, ExprId, ExprNode, ExprView, Method, Unary};
-use crate::ast_interpreter::interpreter::Interpreter;
+use crate::ast_interpreter::interpreter::{Frame, Interpreter};
 use crate::ast_interpreter::memory::Memory;
 use crate::types::{TypeId, TypeView};
 use crate::utils::annotate::annotate;
@@ -311,21 +311,28 @@ impl Display for Constant {
     }
 }
 
+impl Display for Frame {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        write!(f, "{:?}", self)
+    }
+}
+
 impl<T: SmolAPI> Display for Interpreter<'_, T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         writeln!(f, "{}{}{}", "---\n", ">> At Step ", self.step)?;
-        writeln!(f, "PC : {}", self.state.program_counter.0)?;
+        writeln!(f, "PC : {}", self.pc().0)?;
         writeln!(
             f,
             "Stack Values : [{}]",
             self.state.values.iter().format(",")
         )?;
+        writeln!(f, "FRAMES :\n{}", self.state.frames.iter().format("\n"))?;
         writeln!(
             f,
             "{}",
             annotate(
                 self.ast.input,
-                self.ast.get_span(self.state.program_counter),
+                self.ast.get_span(self.pc()),
                 "interpreter position"
             )
         )?;
