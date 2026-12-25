@@ -79,9 +79,6 @@ impl<'src, T: SmolAPI> Interpreter<'src, T> {
     pub fn stage(&self) -> u8 {
         self.state.frames.last().unwrap().stage
     }
-    pub fn prev_pc(&self) -> ExprId {
-        todo!()
-    }
     pub fn call(&mut self, addr: ExprId) {
         self.state.frames.push(Frame {
             addr,
@@ -91,17 +88,15 @@ impl<'src, T: SmolAPI> Interpreter<'src, T> {
     }
     pub fn ret(&mut self) -> Option<()> {
         if self.state.frames.len() == 1 {
-            None
-        } else {
-            self.state.frames.pop()?;
-            self.state.frames.last_mut()?.stage += 1;
-            Some(())
+            return None;
         }
+        self.state.frames.pop()?;
+        self.state.frames.last_mut()?.stage += 1;
+        Some(())
     }
 
     fn get_fun(&self, function_name: ExprId) -> ExprId {
-        let function_name = self.ast.get_slice(function_name);
-        let function_id = self
+        *self
             .state
             .functions
             .iter()
@@ -110,11 +105,9 @@ impl<'src, T: SmolAPI> Interpreter<'src, T> {
                 let ExprNode::Decl { name, .. } = self.ast.exprs[**fun_id] else {
                     panic!("Should have been prevented by type checking.")
                 };
-                let name = self.ast.get_slice(name);
-                name == function_name
+                self.ast.get_slice(name) == self.ast.get_slice(function_name)
             })
-            .unwrap();
-        *function_id
+            .unwrap()
     }
 
     fn get_var_from_index(&self, mut index: ExprId) -> &'src str {
@@ -193,21 +186,9 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 self.ret()
             }
 
-            (Index { body, index }, 0) => Some(self.call(body)),
-            (Index { body, index }, 1) => Some(self.call(index)),
-            (Index { body, index }, _) => {
-                // if Var == self.ast.exprs[body] {
-                //     if self.state.prev_pc == index {
-                //         let index_value = self.state.values.pop().unwrap();
-                //         self.state
-                //             .values
-                //             .push(Value::Array(VecDeque::from([index_value])));
-                //         self.ret()
-                //     } else {
-                //         self.call(index);
-                //         Some(())
-                //     }
-                // } else {
+            (Index { body, .. }, 0) => Some(self.call(body)),
+            (Index { index, .. }, 1) => Some(self.call(index)),
+            (Index { .. }, _) => {
                 let index_value = self.state.values.pop().unwrap();
                 let body_values = self.state.values.pop().unwrap();
                 let Value::Array(mut body_values) = body_values else {
@@ -262,8 +243,8 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 };
                 self.ret()
             }
-            (APICall { name, args }, 0) => Some(self.call(args)),
-            (APICall { name, args }, _) => {
+            (APICall { args, .. }, 0) => Some(self.call(args)),
+            (APICall { name, .. }, _) => {
                 match self.ast.get_slice(name) {
                     "get_fun" => {}
                     _ => {
@@ -300,7 +281,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 }
                 Some(self.call(expr))
             }
-            (FunCall { name, mut args }, _) => {
+            (FunCall { mut args, .. }, _) => {
                 // Go back from the function call
                 while let Tuple { head: _, tail, .. } = self.ast.exprs[args] {
                     self.state.memory.pop_var();
@@ -360,10 +341,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                     )
                 }
             },
-            (If { cond, yes, no }, 0) => {
-                self.call(cond);
-                Some(())
-            }
+            (If { cond, .. }, 0) => Some(self.call(cond)),
             (If { cond, yes, no }, 1) => {
                 let cond_value = self.state.values.pop().unwrap();
                 if let Value::Constant(Constant::Bool(true)) = cond_value {
@@ -376,7 +354,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                     panic!("Expecting a boolean but got '{}'.", cond_value)
                 }
             }
-            (If { cond, yes, no }, _) => self.ret(),
+            (If { .. }, _) => self.ret(),
             (Text, _) => {
                 let s = self.ast.get_slice(self.pc());
                 self.state.values.push(Value::Text(s.to_string()));
@@ -386,15 +364,9 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 self.state.values.push(Value::Constant(value));
                 self.ret()
             }
-            (BinaryOp { lhs, op, rhs }, 0) => {
-                self.call(lhs);
-                Some(())
-            }
-            (BinaryOp { lhs, op, rhs }, 1) => {
-                self.call(rhs);
-                Some(())
-            }
-            (BinaryOp { lhs, op, rhs }, _) => {
+            (BinaryOp { lhs, .. }, 0) => Some(self.call(lhs)),
+            (BinaryOp { rhs, .. }, 1) => Some(self.call(rhs)),
+            (BinaryOp { op, .. }, _) => {
                 let rhs_value = self.state.values.pop().unwrap();
                 let lhs_value = self.state.values.pop().unwrap();
                 self.state
@@ -402,14 +374,14 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                     .push(lhs_value.compute_binary(op, rhs_value));
                 self.ret()
             }
-            (UnaryOp { lhs, op }, 0) => Some(self.call(lhs)),
-            (UnaryOp { lhs, op }, _) => {
+            (UnaryOp { lhs, .. }, 0) => Some(self.call(lhs)),
+            (UnaryOp { op, .. }, _) => {
                 let lhs_value = self.state.values.pop().unwrap();
                 self.state.values.push(lhs_value.compute_unary(op));
                 self.ret()
             }
             (TypeInfo { expr, .. }, 0) => Some(self.call(expr)),
-            (TypeInfo { expr, .. }, _) => self.ret(),
+            (TypeInfo { .. }, _) => self.ret(),
             (EmptyTuple, _) => {
                 self.state.values.push(Value::Array(VecDeque::new()));
                 self.ret()
