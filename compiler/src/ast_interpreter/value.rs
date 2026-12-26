@@ -3,11 +3,13 @@ use alloc::{collections::vec_deque::VecDeque, string::String};
 use core::fmt::{Display, Formatter, Result};
 use itertools::Itertools;
 
+ type BlockId = usize;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Text(String),
     Constant(Constant),
-    Array(VecDeque<Value>),
+    Array(BlockId),
 }
 
 impl Constant {

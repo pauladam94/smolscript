@@ -1,0 +1,8 @@
+let x = [];
+let n = 10;
+while (i < n) {
+	x.push(0);
+	x[i] = i * i;
+};
+x[12]
+

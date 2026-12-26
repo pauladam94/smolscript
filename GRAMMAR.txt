@@ -1,0 +1,32 @@
+IDENT = identifiant classique : abc, ab23b, _tmp 
+
+// expression with sequences
+EXPR = | ε | UEXPR | UEXPR ; EXPR
+// Ici UEXPR peut être remplacé par AEXPR quand on a parsé des expressions
+// arithmétiques
+
+// Listes d'arguments
+ARGS = | ε | UEXPR | UEXPR , C 
+
+// Listes de paramètre d'une fonctions
+PARAM = | ε | UEXPR : TYPE | UEXPR , C 
+
+// types simples et tableaux
+TYPE = | int | bool | unit | [TYPE]
+
+// simple (or unary) expression without sequences at top level
+UEXPR =
+	| NN (constante entière : 1, 2, 3)
+	| BB (constante booléenne : true, false)
+	| if (EXPR) { EXPR } else { EXPR }
+	| while (EXPR) { EXPR }
+	| let IDENT = A
+	| IDENT = A
+	// Appel de function optionnel
+	// dans un premier temps pour les élèves
+	| IDENT(ARGS)
+	| fn IDENT(PARAM) { EXPR }
+
+// Ajout après (facile avec Algo PRATT Parser avec précédence ..)
+BINOP = | + | - | * | / | == | != | && | ||
+AEXPR = | UEXPR BINOP UEXPR

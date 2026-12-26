@@ -6,10 +6,10 @@ use alloc::vec::Vec;
 #[derive(Debug, Clone)]
 pub struct Memory<'src> {
     pub stack: Vec<(&'src str, Value)>,
+    pub heap: Vec<Vec<Value>>
 }
 
 impl<'src> Memory<'src> {
-
     /// Binds a new variable to a given value
     pub fn bind_var(&mut self, var: &'src str, value: Value) {
         self.stack.push((var, value));
@@ -52,32 +52,6 @@ impl<'src> Memory<'src> {
                 || unreachable!("Variable '{var}' should be in the stack but is not find."),
                 |(_, v)| v,
             )
-    }
-
-    pub fn get_index_value(&self, index: ExprId) -> Value {
-        todo!()
-        // let Index { var, index } = index;
-        // let mut value = self.get_ref_value(var);
-        // for y in &index {
-        //     match value {
-        //         Value::Array(array) => {
-        //             if let Value::Constant(Constant::Int(i)) = self.get_value(*y) {
-        //                 value = &array[i as usize];
-        //             } else {
-        //                 unreachable!(
-        //                     "The index value is not an integer. The value is this one : '{}'. From this variable '{y}'. This should be avoided by type checking.",
-        //                     self.get_value(*y)
-        //                 )
-        //             }
-        //         }
-        //         Value::Constant(_) => {
-        //             unreachable!(
-        //                 "The value indexed by in not an array (address) but a constant. This should be avoided by type checking."
-        //             )
-        //         }
-        //     }
-        // }
-        // value.clone()
     }
 
     // Push operation of this form : [index].push([arg])

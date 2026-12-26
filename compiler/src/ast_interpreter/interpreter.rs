@@ -59,7 +59,7 @@ impl<'src, T: SmolAPI> Interpreter<'src, T> {
                 }]),
                 values: Vec::new(),
                 functions: Vec::new(),
-                memory: Memory { stack: Vec::new() },
+                memory: Memory { stack: Vec::new(), heap: Vec::new() },
             },
         }
     }
@@ -171,7 +171,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                     panic!("This should be prevented by type checking.")
                 };
                 arr.push_front(head_value);
-                self.state.values.push(Value::Array(arr));
+                self.state.values.push(tail_value);
                 self.ret()
             }
             (FieldAccess { body, field }, _) => {
