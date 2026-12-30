@@ -1,8 +1,10 @@
 let x = [];
 let n = 10;
+let i = 0;
 while (i < n) {
 	x.push(0);
 	x[i] = i * i;
+	i = i + 1;
 };
 x[12]
 

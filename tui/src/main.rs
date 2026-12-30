@@ -12,13 +12,11 @@ use ratatui::{
 use std::time::Duration;
 use tui::{args::Args, cli_api::CLI, input::Input};
 
-const TABS_NUMBER: usize = 7;
+const TABS_NUMBER: usize = 5;
 const TABS_NAMES: [&str; TABS_NUMBER] = [
     "Source File",
     "AST",
-    "AST Dbg",
     "AST Checked",
-    "AST Checked Dbg",
     "C Backend",
     "Interpreter",
 ];
@@ -28,7 +26,7 @@ pub struct State<'src, T: SmolAPI> {
     tabs_selection: usize,
     source_file: &'src str,
     ast: AST<'src>,
-    ast_type_checked: AST<'src>,
+    ast_checked: AST<'src>,
     interpreter_stopped: bool,
     interpreter: Interpreter<'src, T>,
 }
@@ -39,14 +37,14 @@ impl<'src, T: SmolAPI> State<'src, T> {
             panic!("Failed to parse this file '{source_file}'.\nGot this error : \n{e}")
         });
 
-        let mut ast_type_checked = ast.clone();
-        let ast_type = type_check(&mut ast_type_checked);
+        let mut ast_checked = ast.clone();
+        let ast_type = type_check(&mut ast_checked);
 
         Self {
             scrollbar: ScrollbarState::new(4000),
             tabs_selection: 0,
             source_file,
-            ast_type_checked,
+            ast_checked,
             interpreter_stopped: false,
             interpreter: Interpreter::new(ast.clone(), true, api),
             ast,
@@ -113,22 +111,16 @@ impl<T: SmolAPI> Widget for &State<'_, T> {
             0 => Paragraph::new(format!("{}", self.source_file))
                 .scroll((self.scrollbar.get_position() as u16, 0))
                 .render(middle, buf),
-            1 => Paragraph::new(format!("{}", self.ast))
+            1 => Paragraph::new(format!("{}\n\n{:?}", self.ast, self.ast))
                 .scroll((self.scrollbar.get_position() as u16, 0))
                 .render(middle, buf),
-            2 => Paragraph::new(format!("{:#?}", self.ast))
+            2 => Paragraph::new(format!("{}\n\n{:?}", self.ast_checked, self.ast_checked))
                 .scroll((self.scrollbar.get_position() as u16, 0))
                 .render(middle, buf),
-            3 => Paragraph::new(format!("{}", self.ast_type_checked))
+            3 => Paragraph::new(format!("C generated code not implemented yet"))
                 .scroll((self.scrollbar.get_position() as u16, 0))
                 .render(middle, buf),
-            4 => Paragraph::new(format!("{:#?}", self.ast_type_checked))
-                .scroll((self.scrollbar.get_position() as u16, 0))
-                .render(middle, buf),
-            5 => Paragraph::new(format!("C generated code not implemented yet"))
-                .scroll((self.scrollbar.get_position() as u16, 0))
-                .render(middle, buf),
-            6 => {
+            4 => {
                 let left_right = Layout::horizontal([Fill(1), Fill(1)]);
 
                 let layout = left_right.split(middle);

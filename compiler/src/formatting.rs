@@ -2,10 +2,10 @@ use crate::api::SmolAPI;
 use crate::ast::{AST, Binary, Constant, ExprId, ExprNode, ExprView, Method, Unary};
 use crate::ast_interpreter::interpreter::{Frame, Interpreter};
 use crate::ast_interpreter::memory::Memory;
+use crate::ast_interpreter::value::Value;
 use crate::types::{TypeId, TypeView};
 use crate::utils::annotate::annotate;
 use crate::utils::pad::Pad;
-use alloc::format;
 use core::fmt::{Debug, Display, Formatter, Result, Write};
 use itertools::Itertools;
 
@@ -347,11 +347,20 @@ impl<'src> Display for Memory<'src> {
     fn fmt(&self, f: &mut Formatter) -> Result {
         writeln!(
             f,
-            "VARS :\n{}",
+            "Stack :\n{}",
             self.stack
                 .iter()
                 .format_with("\n", |(x, v), f| f(&format_args!("{x} = {v}")))
-        )
+        )?;
+        writeln!(f, "Heap :")?;
+        for (i, v) in self.heap.iter().enumerate() {
+            write!(f, "{i} >> ")?;
+            match v {
+                Some(v) => writeln!(f, "[{}]", v.iter().format(","))?,
+                None => writeln!(f, "x")?,
+            }
+        }
+        Ok(())
     }
 }
 
@@ -363,5 +372,15 @@ impl Debug for ExprId {
 impl Debug for TypeId {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         write!(f, "[{}]", self.0)
+    }
+}
+
+impl Display for Value {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        match self {
+            Value::Constant(constant) => write!(f, "{constant}"),
+            Value::Heap { block, offset } => write!(f, "heap @ {block} + {offset}"),
+            Value::Stack(stackid) => write!(f, "stack @ {stackid}"),
+        }
     }
 }

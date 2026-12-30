@@ -1,15 +1,14 @@
 use crate::ast::{Binary, Constant, Unary};
-use alloc::{collections::vec_deque::VecDeque, string::String};
-use core::fmt::{Display, Formatter, Result};
-use itertools::Itertools;
 
- type BlockId = usize;
+type BlockId = usize;
+type StackId = usize;
+type Offset = usize;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Value {
-    Text(String),
     Constant(Constant),
-    Array(BlockId),
+    Stack(StackId),
+    Heap { block: BlockId, offset: Offset },
 }
 
 impl Constant {
@@ -56,63 +55,19 @@ impl Constant {
 }
 
 impl Value {
-    pub fn pop(&mut self, mut index: VecDeque<usize>) -> Value {
-        if index.is_empty() {
-            match self {
-                Value::Constant(_) => {
-                    unreachable!("Pop done on a constant. This should be avoided at type checking.")
-                }
-                Value::Array(values) => values.pop_back().unwrap(),
-                Value::Text(_) => {
-                    unreachable!("Pop done on a string. This should be avoided at type checking.")
-                }
-            }
-        } else {
-            let i = index.pop_front().unwrap();
-            match self {
-                Value::Constant(_) => {
-                    unreachable!("Pop done on a constant. This should be avoided at type checking.")
-                }
-                Value::Text(_) => {
-                    unreachable!("Pop done on a string. This should be avoided at type checking.")
-                }
-                Value::Array(values) => values[i].pop(index),
-            }
-        }
-    }
-
     pub(crate) fn compute_binary(self, op: Binary, rhs: Value) -> Value {
         use Value::*;
         match (op, self, rhs) {
-            (_, Text(_), _)
-            | (_, _, Text(_))
-            | (_, Constant(_), Array(_))
-            | (_, Array(_), Constant(_)) => {
+            (op, Constant(lhs), Constant(rhs)) => Value::Constant(lhs.compute_binary(op, rhs)),
+            (_, _, _) => {
                 unreachable!("Type checking should prevent this operation.")
             }
-            (op, Constant(lhs), Constant(rhs)) => Value::Constant(lhs.compute_binary(op, rhs)),
-            (op, Array(lhs), Array(rhs)) => Value::Array(
-                lhs.into_iter()
-                    .zip(rhs)
-                    .map(|(l, r)| l.compute_binary(op, r))
-                    .collect(),
-            ),
         }
     }
     pub fn compute_unary(self, op: Unary) -> Value {
         match (op, self) {
             (Unary::Not, Value::Constant(Constant::Bool(b))) => Value::Constant(Constant::Bool(!b)),
             _ => todo!(),
-        }
-    }
-}
-
-impl Display for Value {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        match self {
-            Value::Constant(constant) => write!(f, "{constant}"),
-            Value::Array(array) => write!(f, "[{}]", array.iter().format(",")),
-            Value::Text(s) => write!(f, "\"{s}\""),
         }
     }
 }
