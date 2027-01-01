@@ -79,54 +79,78 @@ pub enum Token {
 
     // SYMBOLS
     #[token("<")]
+    /// <
     LessThan,
     #[token(">")]
+    /// >
     MoreThan,
     #[token(">=")]
+    /// >=
     MoreThanEqual,
     #[token("<=")]
+    /// <=
     LessThanEqual,
     #[token("!=")]
+    /// !=
     Neq,
     #[token("==")]
+    /// ==
     EqEq,
     #[token("=")]
+    /// =
     Eq,
     #[token(":")]
+    /// :
     Colon,
     #[token(";")]
+    /// ;
     SemiColon,
     #[token(",")]
+    /// ,
     Comma,
     #[token("(")]
+    /// (
     ParenOpen,
     #[token(")")]
+    /// )
     ParenClose,
     #[token("[")]
+    /// [
     BracketOpen,
     #[token("]")]
+    /// ]
     BracketClose,
     #[token("{")]
+    /// {
     BraceOpen,
     #[token("}")]
+    /// }
     BraceClose,
     #[token(".")]
+    /// .
     Dot,
     #[token("^")]
+    /// ^
     Carrot,
     #[token("->")]
+    /// ->
     Arrow,
     #[token("?")]
+    /// ?
     QuestionMark,
 
     // Operator
     #[token("+")]
+    /// +
     Add,
     #[token("-")]
+    /// -
     Sub,
     #[token("*")]
+    /// *
     Mult,
     #[token("/")]
+    /// /
     Div,
 
     #[regex(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?")]

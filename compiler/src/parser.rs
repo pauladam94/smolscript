@@ -1,7 +1,7 @@
 use crate::{
     ast::{AST, Associativity, Binary, Constant, ExprId, ExprNode, Method, Unary},
+    ast::{TypeId, TypeNode},
     lexer::Token,
-    types::{TypeId, TypeNode},
     utils::{error::CompilerError, span::Span},
 };
 use ExprNode::*;
@@ -408,10 +408,11 @@ impl<'a, 'src> Parser<'a, 'src> {
             }
             self.bump();
             let binary_span = self.span();
-            let next_min = match op.associativity() {
-                Associativity::LeftToRight => op.precedence() + 1,
-                Associativity::RightToLeft => op.precedence(),
-            };
+            let next_min = op.precedence()
+                + match op.associativity() {
+                    Associativity::LeftToRight => 1,
+                    Associativity::RightToLeft => 0,
+                };
             let rhs = self.parse_expr_bp(next_min)?;
             lhs = self.alloc_expr(BinaryOp { lhs, op, rhs }, binary_span);
         }

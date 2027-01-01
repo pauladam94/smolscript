@@ -3,7 +3,7 @@ use crate::{
     test_api::TestAPI,
 };
 use colored::Colorize;
-use compiler::{ast_interpreter::interpreter::Interpreter, parser, type_check};
+use compiler::{ast_interpreter::interpreter::ASTInterpreter, parser, type_check};
 use serde_derive::{Deserialize, Serialize};
 use std::{
     process::{Command, Output},
@@ -125,14 +125,14 @@ fn full_test([file, json_file]: [&str; 2]) {
     // TODO fail on type check
     let _ = type_check(&mut expected_cst_output);
 
-    let mut expected_interpreter = Interpreter::new(expected_cst_output, false, TestAPI {});
+    let mut expected_interpreter = ASTInterpreter::new(expected_cst_output, false, TestAPI {});
     while let Some(_) = expected_interpreter.next() {}
     let expected_value = expected_interpreter
         .get_value()
         .unwrap_or_else(|| panic!("The output failed during interpretation"));
 
     // File should be interpreted to get a value
-    let mut interpreter = Interpreter::new(ast, false, TestAPI {});
+    let mut interpreter = ASTInterpreter::new(ast, false, TestAPI {});
     while let Some(_) = interpreter.next() {}
     let value = interpreter.get_value().unwrap_or_else(|| {
         panic!("The execution stopped but it crashed. It didn't end with a value.")

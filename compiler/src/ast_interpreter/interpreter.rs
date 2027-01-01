@@ -29,7 +29,7 @@ pub struct State<'src> {
 }
 
 #[derive(Debug, Clone)]
-pub struct Interpreter<'src, T: SmolAPI> {
+pub struct ASTInterpreter<'src, T: SmolAPI> {
     api: T,
 
     keep_history: bool,
@@ -41,7 +41,7 @@ pub struct Interpreter<'src, T: SmolAPI> {
     pub state: State<'src>,
 }
 
-impl<'src, T: SmolAPI> Interpreter<'src, T> {
+impl<'src, T: SmolAPI> ASTInterpreter<'src, T> {
     pub fn new(ast: AST<'src>, keep_history: bool, api: T) -> Self {
         let program_counter = ast.root;
         Self {
@@ -135,7 +135,7 @@ impl<'src, T: SmolAPI> Interpreter<'src, T> {
     }
 }
 
-impl<T: SmolAPI> DoubleEndedIterator for Interpreter<'_, T> {
+impl<T: SmolAPI> DoubleEndedIterator for ASTInterpreter<'_, T> {
     fn next_back(&mut self) -> Option<Self::Item> {
         if !self.keep_history {
             panic!("We choosed to not keep history here.");
@@ -146,7 +146,7 @@ impl<T: SmolAPI> DoubleEndedIterator for Interpreter<'_, T> {
     }
 }
 
-impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
+impl<T: SmolAPI> Iterator for ASTInterpreter<'_, T> {
     type Item = ();
 
     // todo break this function into multiple function
@@ -178,7 +178,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
             }
             (Seq { fst, .. }, _) => {
                 if let Let { .. } = self.ast.exprs[fst] {
-                    self.state.memory.pop_var();
+                    self.state.memory.drop_var();
                 } else if let Decl { .. } = self.ast.exprs[fst] {
                     self.state.functions.pop();
                 }
@@ -213,11 +213,17 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                     panic!("We can only index with integers but got '{}'", index_value)
                 };
                 let body_values = self.state.values.pop().unwrap();
-                self.state.values.push(
-                    self.state
-                        .memory
-                        .index_array(self.state.memory.deref(body_values), index as usize),
-                );
+                let Value::Heap { block, offset } = self.state.memory.deref(body_values) else {
+                    panic!("")
+                };
+                let ref_value = Value::Heap {
+                    block,
+                    offset: offset + index as usize,
+                };
+                match self.mode() {
+                    Mode::CBV => self.state.values.push(self.state.memory.deref(ref_value)),
+                    Mode::CBR => self.state.values.push(ref_value),
+                }
                 self.ret()
             }
             (MethodCall { index, .. }, 0) => Some(self.call_by_ref(index)),
@@ -250,6 +256,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                             .push(Value::Constant(Constant::Int(len_value as u32)));
                     }
                 };
+                self.state.memory.free(arg_values);
                 self.ret()
             }
             (APICall { args, .. }, 0) => Some(self.call(args)),
@@ -273,36 +280,33 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 else {
                     panic!("This should be prevented by type checking.")
                 };
-                let Value::Heap { block, .. } = self.state.values.pop().unwrap() else {
-                    panic!("This should be prevented by type checking.")
-                };
-                let n = self.state.memory.heap[block].as_ref().unwrap().len();
-                for offset in 0..n {
+                let array = self.state.values.pop().unwrap();
+                for offset in (0..self.state.memory.len_method(array)).rev() {
                     if let Tuple { head, tail, .. } = self.ast.exprs[args_fn]
                         && let TypeInfo { expr, t: _, .. } = self.ast.exprs[head]
                         && Var == self.ast.exprs[expr]
                     {
                         let var = self.ast.get_slice(expr);
-                        self.state.memory.bind_var(
-                            var,
-                            self.state.memory.heap[block].as_ref().unwrap()[n - 1 - offset],
-                        );
+                        self.state
+                            .memory
+                            .bind_var(var, self.state.memory.index_array(array, offset));
                         args_fn = tail;
                     } else {
                         panic!("This should be prevented by type checking.")
                     };
                 }
+                self.state.memory.free(array);
                 Some(self.call(expr))
             }
             (FunCall { mut args, .. }, _) => {
                 // Go back from the function call
                 while let Tuple { tail, .. } = self.ast.exprs[args] {
-                    self.state.memory.pop_var();
+                    self.state.memory.drop_var();
                     args = tail;
                 }
                 self.ret()
             }
-            (Let { expr, .. }, 0) => Some(self.call(expr)),
+            (Let { expr, .. }, 0) => Some(self.call_by_val(expr)),
             (Let { var, .. }, _) => {
                 let expr_value = self.state.values.pop().unwrap();
                 self.state
@@ -312,7 +316,7 @@ impl<T: SmolAPI> Iterator for Interpreter<'_, T> {
                 self.ret()
             }
             (Assign { index, .. }, 0) => Some(self.call_by_ref(index)),
-            (Assign { expr, .. }, 1) => Some(self.call(expr)),
+            (Assign { expr, .. }, 1) => Some(self.call_by_val(expr)),
             (Assign { .. }, _) => {
                 let expr_value = self.state.values.pop().unwrap();
                 let index_values = self.state.values.pop().unwrap();

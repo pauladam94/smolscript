@@ -1,9 +1,9 @@
 use crate::api::SmolAPI;
 use crate::ast::{AST, Binary, Constant, ExprId, ExprNode, ExprView, Method, Unary};
-use crate::ast_interpreter::interpreter::{Frame, Interpreter};
+use crate::ast::{TypeId, TypeView};
+use crate::ast_interpreter::interpreter::{ASTInterpreter, Frame};
 use crate::ast_interpreter::memory::Memory;
 use crate::ast_interpreter::value::Value;
-use crate::types::{TypeId, TypeView};
 use crate::utils::annotate::annotate;
 use crate::utils::pad::Pad;
 use core::fmt::{Debug, Display, Formatter, Result, Write};
@@ -134,106 +134,9 @@ impl Display for ExprView<'_, '_> {
     }
 }
 
-// impl Debug for ExprNode<'_> {
-//     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-//         match self {
-//             Self::Decl {
-//                 name,
-//                 args,
-//                 return_type,
-//                 expr,
-//             } => f
-//                 .debug_struct("Decl")
-//                 .field("name", name)
-//                 .field("args", args)
-//                 .field("return_type", return_type)
-//                 .field("expr", expr)
-//                 .finish(),
-//             Self::Var(arg0) => f.debug_tuple("Var").field(arg0).finish(),
-//             Self::Seq { fst, snd } => f
-//                 .debug_struct("Seq")
-//                 .field("fst", fst)
-//                 .field("snd", snd)
-//                 .finish(),
-//             Self::Array { head, tail } => f
-//                 .debug_struct("Array")
-//                 .field("head", head)
-//                 .field("tail", tail)
-//                 .finish(),
-//             Self::Tuple { head, tail } => f
-//                 .debug_struct("Tuple")
-//                 .field("head", head)
-//                 .field("tail", tail)
-//                 .finish(),
-//             Self::Index { body, index } => f
-//                 .debug_struct("Index")
-//                 .field("body", body)
-//                 .field("index", index)
-//                 .finish(),
-//             Self::MethodCall {
-//                 index,
-//                 method,
-//                 args,
-//             } => f
-//                 .debug_struct("MethodCall")
-//                 .field("index", index)
-//                 .field("method", method)
-//                 .field("args", args)
-//                 .finish(),
-//             Self::FunCall { name, args } => f
-//                 .debug_struct("FunCall")
-//                 .field("name", name)
-//                 .field("args", args)
-//                 .finish(),
-//             Self::Let { var, t, expr } => f
-//                 .debug_struct("Let")
-//                 .field("var", var)
-//                 .field("t", t)
-//                 .field("expr", expr)
-//                 .finish(),
-//             Self::Assign { index, expr } => f
-//                 .debug_struct("Assign")
-//                 .field("index", index)
-//                 .field("expr", expr)
-//                 .finish(),
-//             Self::While { cond, body } => f
-//                 .debug_struct("While")
-//                 .field("cond", cond)
-//                 .field("body", body)
-//                 .finish(),
-//             Self::If { cond, yes, no } => f
-//                 .debug_struct("If")
-//                 .field("cond", cond)
-//                 .field("yes", yes)
-//                 .field("no", no)
-//                 .finish(),
-//             Self::Constant(arg0) => f.debug_tuple("Constant").field(arg0).finish(),
-//             Self::BinaryOp { lhs, op, rhs } => f
-//                 .debug_struct("BinaryOp")
-//                 .field("lhs", lhs)
-//                 .field("op", op)
-//                 .field("rhs", rhs)
-//                 .finish(),
-//             Self::UnaryOp { lhs, op } => f
-//                 .debug_struct("UnaryOp")
-//                 .field("lhs", lhs)
-//                 .field("op", op)
-//                 .finish(),
-//             Self::TypeInfo { expr, t } => f
-//                 .debug_struct("TypeInfo")
-//                 .field("expr", expr)
-//                 .field("t", t)
-//                 .finish(),
-//             Self::EmptyTuple => write!(f, "EmptyTuple"),
-//             Self::EmptyVec => write!(f, "EmptyVec"),
-//             Self::Unknown => write!(f, "Unknown"),
-//         }
-//     }
-// }
-
 impl Display for TypeView<'_, '_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        use crate::types::TypeNode;
+        use crate::ast::TypeNode;
         match self.ast.types[self.id] {
             TypeNode::U64 => write!(f, "u64"),
             TypeNode::U32 => write!(f, "u32"),
@@ -317,7 +220,7 @@ impl Display for Frame {
     }
 }
 
-impl<T: SmolAPI> Display for Interpreter<'_, T> {
+impl<T: SmolAPI> Display for ASTInterpreter<'_, T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         writeln!(f, "{}{}{}", "---\n", ">> At Step ", self.step)?;
         writeln!(f, "PC : {}", self.pc().0)?;

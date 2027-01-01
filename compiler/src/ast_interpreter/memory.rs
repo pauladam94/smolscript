@@ -15,8 +15,9 @@ impl<'src> Memory<'src> {
     }
 
     /// Pops a variable from the stack of variable
-    pub fn pop_var(&mut self) {
-        self.stack.pop();
+    pub fn drop_var(&mut self) {
+        let (_, value) = self.stack.pop().unwrap();
+        self.drop_value(value);
     }
 
     pub fn deref(&self, value: Value) -> Value {
@@ -97,6 +98,7 @@ impl<'src> Memory<'src> {
     pub(crate) fn alloc(&mut self) -> usize {
         for i in 0..self.heap.len() {
             if self.heap[i] == None {
+                self.heap[i] = Some(Vec::new());
                 return i;
             }
         }
@@ -109,5 +111,26 @@ impl<'src> Memory<'src> {
             panic!("This should be prevented by type checking.")
         };
         self.heap[block].as_ref().unwrap()[arg]
+    }
+
+    pub(crate) fn free(&mut self, array: Value) {
+        let Value::Heap { block, .. } = array else {
+            panic!("This should be prevented by type checking.")
+        };
+        self.heap[block] = None;
+    }
+
+    fn drop_value(&mut self, value: Value) {
+        match value {
+            Value::Constant(_) => {}
+            Value::Stack(_) => {}
+            Value::Heap { block, .. } => {
+                let block_values = self.heap[block].clone().unwrap();
+                for v in block_values.into_iter() {
+                    self.drop_value(v)
+                }
+                self.free(value);
+            }
+        }
     }
 }

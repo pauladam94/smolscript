@@ -1,6 +1,6 @@
 use clap::Parser;
 use compiler::{
-    api::SmolAPI, ast::AST, ast_interpreter::interpreter::Interpreter, parser, type_check,
+    api::SmolAPI, ast::AST, ast_interpreter::interpreter::ASTInterpreter, parser, type_check,
 };
 use ratatui::{
     crossterm::event::{Event, KeyCode, KeyEvent, poll, read},
@@ -28,7 +28,7 @@ pub struct State<'src, T: SmolAPI> {
     ast: AST<'src>,
     ast_checked: AST<'src>,
     interpreter_stopped: bool,
-    interpreter: Interpreter<'src, T>,
+    interpreter: ASTInterpreter<'src, T>,
 }
 
 impl<'src, T: SmolAPI> State<'src, T> {
@@ -46,7 +46,7 @@ impl<'src, T: SmolAPI> State<'src, T> {
             source_file,
             ast_checked,
             interpreter_stopped: false,
-            interpreter: Interpreter::new(ast.clone(), true, api),
+            interpreter: ASTInterpreter::new(ast.clone(), true, api),
             ast,
         }
     }

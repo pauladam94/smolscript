@@ -1,9 +1,6 @@
-use crate::{
-    types::{TypeId, TypeNode, TypeView},
-    utils::{
-        arena::{Arena, ArenaId},
-        span::Span,
-    },
+use crate::utils::{
+    arena::{Arena, ArenaId},
+    span::Span,
 };
 
 /// An [AST] is an abstract syntax tree.
@@ -114,7 +111,7 @@ pub enum ExprNode {
         body: ExprId,
         index: ExprId,
     },
-    /// [index].[method](args1, ..., argsn)
+    // /// [index].[method](args1, ..., argsn)
     MethodCall {
         index: ExprId,
         method: Method,
@@ -275,4 +272,44 @@ pub enum Constant {
     Float(f32),
     Bool(bool),
     Unit,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub struct TypeId(pub u16);
+
+impl ArenaId for TypeId {
+    fn from_usize(index: usize) -> Self {
+        Self(index as u16)
+    }
+
+    fn to_usize(self) -> usize {
+        self.0 as usize
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum TypeNode {
+    #[default]
+    Unit,
+    U64,
+    U32,
+    U16,
+    U8,
+    Bool,
+    Array(TypeId),
+    Tuple {
+        head: TypeId,
+        tail: TypeId,
+    },
+    Fun {
+        args: TypeId,
+        return_type: TypeId,
+    },
+    Unknown,
+    String,
+}
+
+pub struct TypeView<'a, 'src> {
+    pub id: TypeId,
+    pub ast: &'a AST<'src>,
 }

@@ -8,20 +8,25 @@ extern crate alloc;
 
 use crate::{
     api::SmolAPI,
+    ast::TypeId,
     ast::{AST, ExprId},
-    ast_interpreter::interpreter::Interpreter,
+    ast_interpreter::interpreter::ASTInterpreter,
     checker::Checker,
     lexer::Token,
     parser::Parser,
-    types::TypeId,
     utils::{annotate::annotate, error::CompilerError},
 };
 use alloc::{format, string::String, vec::Vec};
+
 use itertools::Itertools;
 use logos::Logos;
 
 /// Differents utilitaries module that are useful throughout the project.
 pub mod utils;
+
+/// This module centralized all the implementation of the [Display] and
+/// [Debug] trait that are used for (pretty) printing.
+pub mod formatting;
 
 /// All the lexer code that is based on [logos].
 pub mod lexer;
@@ -32,13 +37,6 @@ pub mod parser;
 /// Definition of the AST data structure and useful function to use it.
 pub mod ast;
 
-/// This module centralized all the implementation of the [Display] and
-/// [Debug] trait that are used for (pretty) printing.
-pub mod formatting;
-
-/// All the necessary machinery for the types of the language.
-pub mod types;
-
 /// Complete interpreter of the AST.
 /// This goes through step by step inside the AST evaluating things.
 pub mod ast_interpreter;
@@ -46,8 +44,14 @@ pub mod ast_interpreter;
 /// This module contains the type checking code of the AST.
 pub mod checker;
 
-// TODO : this is very incomplete
-pub mod backend_c;
+// Description and utilities function to manipulate an RISC-V assembly program
+pub mod asm;
+
+// Interpreter of a RISC-V Program
+pub mod asm_interpreter;
+
+// Direct compiler from the AST to RISC-V Assembly
+pub mod ast_to_asm;
 
 /// This module contains the trait [SmolAPI] which is the API to implement
 /// for any program that want to use the SmolScript language.
@@ -56,10 +60,14 @@ pub mod backend_c;
 /// However we could imagine implementing it on different platform.
 pub mod api;
 
+pub fn asm_from_text<'src, T: SmolAPI>(input: &'src str, mut api: T) {
+    // Converter::default().convert_ast(ast)
+}
+
 pub fn interpreter_from_str<'src, T: SmolAPI>(
     input: &'src str,
     mut api: T,
-) -> Option<Interpreter<'src, T>> {
+) -> Option<ASTInterpreter<'src, T>> {
     let mut lexer = Token::lexer(input);
     let mut parser = Parser::new(&mut lexer);
 
@@ -74,7 +82,7 @@ pub fn interpreter_from_str<'src, T: SmolAPI>(
     let mut ast = parser.ast;
     let res_type_checking = type_check(&mut ast);
 
-    Some(Interpreter::new(ast, false, api))
+    Some(ASTInterpreter::new(ast, false, api))
 }
 
 /// This function parse from an `&str` the abstract syntax tree : [AST].

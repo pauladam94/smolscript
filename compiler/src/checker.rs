@@ -1,5 +1,5 @@
 use crate::ast::{AST, Binary, ExprId, ExprNode, Unary};
-use crate::types::{TypeId, TypeNode};
+use crate::ast::{TypeId, TypeNode};
 use crate::utils::error::CompilerError;
 use crate::utils::span::Span;
 use alloc::format;
@@ -102,20 +102,25 @@ impl<'a, 'src> Checker<'a, 'src> {
                 let _ = self.check_expr(fst)?;
                 let snd_type = self.check_expr(snd)?;
 
-                if let Let { .. } = self.ast.exprs[fst] {
+                if let Let { .. } | Decl { .. } = self.ast.exprs[fst] {
                     self.pop_var();
                 }
-
                 Some(snd_type)
             }
             // TODO
-            Array { head, tail } => None,
+            Array { head, tail } => todo!(),
             // TODO
-            Tuple { head, tail } => None,
+            Tuple { head, tail } => todo!(),
             // TODO
-            FieldAccess { body, field } => None,
+            FieldAccess { body, field } => todo!(),
             // TODO
-            Index { body, index } => None,
+            Index { body, index } => {
+                let body_type = self.check_expr(body)?;
+                let index_type = self.check_expr(index)?;
+                self.assert_is_type(index_type, TypeNode::U16)?;
+                // self.unwrap_array_type();
+                None
+            }
             // TODO
             MethodCall {
                 index,
@@ -149,7 +154,10 @@ impl<'a, 'src> Checker<'a, 'src> {
             BinaryOp { lhs, op, rhs } => None,
             UnaryOp { lhs, op } => None,
             TypeInfo { expr, t } => None,
-            EmptyTuple => None,
+            EmptyTuple => {
+                let unknown = self.ast.types.alloc(TypeNode::Unknown);
+                Some(self.ast.types.alloc(TypeNode::Array(unknown)))
+            }
             EmptyVec => None,
             Unknown => Some(self.ast.types.alloc(TypeNode::Unknown)),
         }
@@ -167,6 +175,24 @@ impl<'a, 'src> Checker<'a, 'src> {
     }
 
     fn assert_eq_type(&self, got: TypeId, expected: TypeId) -> Option<()> {
-        todo!()
+        // TODO: deep equality of types
+        if self.ast.types[got] != self.ast.types[expected] {
+            return None;
+        }
+        Some(())
+    }
+    fn assert_is_type(&mut self, got: TypeId, expected: TypeNode) -> Option<()> {
+        if self.ast.types[got] != expected {
+            self.new_error(
+                format!(
+                    "Expecting '{:?}' but got '{}'",
+                    expected,
+                    self.ast.show_type(got)
+                ),
+                todo!(),
+            );
+            return None;
+        }
+        Some(())
     }
 }

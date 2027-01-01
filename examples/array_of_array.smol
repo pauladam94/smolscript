@@ -1,0 +1,10 @@
+let x = [];
+let y = [];
+let i = 0;
+while (i < 10) {
+	x.push(y);
+	y.push(i);
+	i = i + 1;
+};
+let z = 3;
+x[z].len()
