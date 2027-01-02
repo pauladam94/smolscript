@@ -105,13 +105,16 @@ pub fn parser<'src>(input: &'src str) -> Result<AST<'src>, String> {
         ));
     };
     parser.ast.root = expr;
-    let current_span = parser.span();
     match parser.bump() {
-        Some(_) => Err(format!(
-            "Result of parsing is :\n{}\nDebug result: \n{:#?}\n{}",
+        Some(token) => Err(format!(
+            "Result of parsing is :\n{}\nDebug result: \n{:#?}\n{}.",
             parser.ast,
             parser.ast,
-            annotate(input, current_span, "There is some token left here.")
+            annotate(
+                input,
+                parser.span(),
+                &format!("Token '{}' left here.", token)
+            ),
         )),
         None => Ok(parser.ast),
     }

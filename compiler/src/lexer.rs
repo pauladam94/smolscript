@@ -5,7 +5,6 @@ use logos::{Lexer, Logos, Skip};
 #[derive(Default, Clone)]
 pub struct LexerState {
     pos: Pos,
-    seen_new_line: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,6 +32,7 @@ impl PartialOrd for Pos {
 #[derive(Logos, Debug, PartialEq, Clone, Copy)]
 #[logos(extras = LexerState)]
 #[logos(skip(r"[ \t\f]+"))] // Ignore this regex pattern between tokens
+#[logos(skip(r"//[^\n]*", allow_greedy = true))] // line comments
 pub enum Token {
     #[token("\n", newline_callback)]
     NewLine,
@@ -40,8 +40,6 @@ pub enum Token {
     MultiLineComments,
     #[token("*/")]
     EndMultiLineComments,
-    #[token("//", skip_line_comments)]
-    SingleLineComments,
     // KEYWORDS
     #[token("fn")]
     Fn,
@@ -165,7 +163,6 @@ pub enum Token {
 fn newline_callback(lex: &mut Lexer<Token>) -> Skip {
     lex.extras.pos.line += 1;
     lex.extras.pos.column = lex.span().end as u32;
-    lex.extras.seen_new_line = true;
     Skip
 }
 
@@ -175,7 +172,6 @@ impl Display for Token {
             Token::NewLine => writeln!(f),
             Token::MultiLineComments => write!(f, "/*"),
             Token::EndMultiLineComments => write!(f, "*/"),
-            Token::SingleLineComments => write!(f, "//"),
             Token::Fn => write!(f, "fn"),
             Token::Return => write!(f, "return"),
             Token::Let => write!(f, "let"),
@@ -228,21 +224,6 @@ fn skip_multiline_comments(lexer: &mut Lexer<Token>) -> Skip {
         match lexer.next() {
             Some(Ok(t)) => {
                 if t == Token::EndMultiLineComments {
-                    return Skip;
-                }
-            }
-            Some(Err(())) | None => return Skip,
-        }
-    }
-}
-fn skip_line_comments(input: &mut Lexer<Token>) -> Skip {
-    input.extras.seen_new_line = false;
-    loop {
-        let past_input = input.clone();
-        match input.next() {
-            Some(Ok(_)) => {
-                if input.extras.seen_new_line {
-                    *input = past_input;
                     return Skip;
                 }
             }

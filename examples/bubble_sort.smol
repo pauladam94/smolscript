@@ -2,18 +2,18 @@ fn bubble_sort(l : [u64]) -> [u64] {
 	let i = 0;
 	let cpt = 0;
 	while (cpt != l.len()) {
-		if l[i] <= l[i + 1] {
-			cpt += 1;
+		if (l[i] <= l[i + 1]) {
+			cpt = cpt + 1;
 		} else {
 			let tmp = l[i + 1];
 			l[i + 1] = l[i]; 
 			l[i] = tmp;
-		}
+		};
 		i = i + 1;
-		if i == l.len() {
+		if (i == l.len()) {
 			i = 0;
 		}
-	}
+	};
 	l
 };
 

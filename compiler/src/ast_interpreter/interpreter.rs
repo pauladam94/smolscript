@@ -372,9 +372,9 @@ impl<T: SmolAPI> Iterator for ASTInterpreter<'_, T> {
                         self.state.values.push(pop_value);
                     }
                     "replace" => {
-                        let value = self.state.memory.replace_method(lhs_val, rhs_val);
-                        todo!()
-                        // self.memory.replace_method(index, var, todo!());
+                        let first_arg = self.state.memory.index_array(rhs_val, 0);
+                        let value = self.state.memory.replace_method(lhs_val, first_arg);
+                        self.state.values.push(value);
                     }
                     "len" => {
                         let len_value = self
