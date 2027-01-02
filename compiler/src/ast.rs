@@ -111,12 +111,6 @@ pub enum ExprNode {
         body: ExprId,
         index: ExprId,
     },
-    // /// [index].[method](args1, ..., argsn)
-    MethodCall {
-        index: ExprId,
-        method: Method,
-        args: ExprId,
-    },
     APICall {
         name: ExprId,
         args: ExprId,
@@ -163,7 +157,7 @@ pub enum ExprNode {
     /// Binary expression of form : `lhs op rhs`
     ///
     /// ex: x + y
-    BinaryOp {
+    BinOp {
         lhs: ExprId,
         op: Binary,
         rhs: ExprId,
@@ -200,14 +194,6 @@ pub enum ExprNode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Method {
-    Push,
-    Pop,
-    Replace,
-    Len,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Binary {
     Add,
     Sub,
@@ -219,6 +205,7 @@ pub enum Binary {
     LessThanEqual,
     MoreThan,
     MoreThanEqual,
+    Dot,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -241,6 +228,7 @@ impl Binary {
             Binary::LessThanEqual => 2,
             Binary::MoreThan => 2,
             Binary::MoreThanEqual => 2,
+            Binary::Dot => 5,
         }
     }
     /// Associativity of binary operators following the C standard describe
@@ -256,7 +244,8 @@ impl Binary {
             | Binary::LessThan
             | Binary::LessThanEqual
             | Binary::MoreThan
-            | Binary::MoreThanEqual => Associativity::LeftToRight,
+            | Binary::MoreThanEqual
+            | Binary::Dot => Associativity::LeftToRight,
         }
     }
 }

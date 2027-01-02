@@ -16,6 +16,9 @@ impl Constant {
         use Binary::*;
         use Constant::*;
         match (op, self, rhs) {
+            (Dot, _, _) => {
+                panic!("Nothing to compute on a MethodCall")
+            }
             (_, Unit, _)
             | (_, _, Unit)
             | (_, Int(_), Bool(_))

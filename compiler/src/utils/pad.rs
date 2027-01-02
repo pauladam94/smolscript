@@ -1,4 +1,4 @@
-use core::fmt::{Formatter, Write, Result};
+use core::fmt::{Formatter, Result, Write};
 
 pub struct Pad<'a, 'b> {
     pub f: &'a mut Formatter<'b>,

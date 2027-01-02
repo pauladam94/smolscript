@@ -25,5 +25,4 @@ impl SmolAPI for TestAPI {
     }
 
     fn error(&mut self, _message: String, _pos: core::range::Range<usize>) {}
-
 }

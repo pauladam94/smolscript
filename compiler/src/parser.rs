@@ -1,5 +1,5 @@
 use crate::{
-    ast::{AST, Associativity, Binary, Constant, ExprId, ExprNode, Method, Unary},
+    ast::{AST, Associativity, Binary, Constant, ExprId, ExprNode, Unary},
     ast::{TypeId, TypeNode},
     lexer::Token,
     utils::{error::CompilerError, span::Span},
@@ -139,21 +139,6 @@ impl<'a, 'src> Parser<'a, 'src> {
         }
     }
 
-    pub fn parse_method(&mut self) -> Option<Method> {
-        let _ = self.bump()?;
-        match self.slice() {
-            "replace" => Some(Method::Replace),
-            "push" => Some(Method::Push),
-            "pop" => Some(Method::Pop),
-            "len" => Some(Method::Len),
-            s => {
-                let span = self.span();
-                self.new_error(format!("expecting a method name but got '{}'", s), span);
-                None
-            }
-        }
-    }
-
     pub fn parse_binary_peek(&mut self) -> Option<Binary> {
         match self.peek()? {
             Token::Add => Some(Binary::Add),
@@ -166,6 +151,7 @@ impl<'a, 'src> Parser<'a, 'src> {
             Token::LessThanEqual => Some(Binary::LessThanEqual),
             Token::MoreThan => Some(Binary::MoreThan),
             Token::MoreThanEqual => Some(Binary::MoreThanEqual),
+            Token::Dot => Some(Binary::Dot),
             _ => None,
         }
     }
@@ -326,22 +312,6 @@ impl<'a, 'src> Parser<'a, 'src> {
                             Some(index)
                         }
                     }
-                    // Method call or Field access
-                    Some(Token::Dot) => {
-                        let span_dot = self.expect(Token::Dot)?;
-                        let method = self.parse_method()?;
-                        self.expect(Token::ParenOpen)?;
-                        let args = self.parse_list_expr(Token::Comma, Token::ParenClose)?;
-
-                        Some(self.alloc_expr(
-                            MethodCall {
-                                index: ident,
-                                method,
-                                args,
-                            },
-                            span_dot,
-                        ))
-                    }
                     // Function Call
                     Some(Token::ParenOpen) => {
                         self.expect(Token::ParenOpen)?;
@@ -414,7 +384,7 @@ impl<'a, 'src> Parser<'a, 'src> {
                     Associativity::RightToLeft => 0,
                 };
             let rhs = self.parse_expr_bp(next_min)?;
-            lhs = self.alloc_expr(BinaryOp { lhs, op, rhs }, binary_span);
+            lhs = self.alloc_expr(BinOp { lhs, op, rhs }, binary_span);
         }
         Some(lhs)
     }

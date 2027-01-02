@@ -1,6 +1,10 @@
 use crate::{
     api::SmolAPI,
-    ast::{AST, Constant, ExprId, ExprNode, Method},
+    ast::{
+        AST,
+        Binary::{self, Dot},
+        Constant, ExprId, ExprNode,
+    },
     ast_interpreter::{memory::Memory, value::Value},
 };
 use alloc::vec::Vec;
@@ -226,39 +230,6 @@ impl<T: SmolAPI> Iterator for ASTInterpreter<'_, T> {
                 }
                 self.ret()
             }
-            (MethodCall { index, .. }, 0) => Some(self.call_by_ref(index)),
-            (MethodCall { args, .. }, 1) => Some(self.call_by_val(args)),
-            (MethodCall { method, .. }, _) => {
-                let arg_values = self.state.values.pop().unwrap();
-                let index_value = self.state.values.pop().unwrap();
-
-                match method {
-                    Method::Push => {
-                        self.state.memory.push_method(
-                            self.state.memory.deref(index_value),
-                            self.state.memory.index_array(arg_values, 0),
-                        );
-                        self.state.values.push(Value::Constant(Constant::Unit));
-                    }
-                    Method::Pop => {
-                        let pop_value = self.state.memory.pop_method(index_value);
-                        self.state.values.push(pop_value);
-                    }
-                    Method::Replace => {
-                        let value = self.state.memory.replace_method(index_value, arg_values);
-                        todo!()
-                        // self.memory.replace_method(index, var, todo!());
-                    }
-                    Method::Len => {
-                        let len_value = self.state.memory.len_method(index_value);
-                        self.state
-                            .values
-                            .push(Value::Constant(Constant::Int(len_value as u32)));
-                    }
-                };
-                self.state.memory.free(arg_values);
-                self.ret()
-            }
             (APICall { args, .. }, 0) => Some(self.call(args)),
             (APICall { name, .. }, _) => {
                 match self.ast.get_slice(name) {
@@ -366,9 +337,64 @@ impl<T: SmolAPI> Iterator for ASTInterpreter<'_, T> {
                 self.state.values.push(Value::Constant(value));
                 self.ret()
             }
-            (BinaryOp { lhs, .. }, 0) => Some(self.call(lhs)),
-            (BinaryOp { rhs, .. }, 1) => Some(self.call(rhs)),
-            (BinaryOp { op, .. }, _) => {
+            (BinOp { lhs, op: Dot, .. }, 0) => Some(self.call_by_ref(lhs)),
+            (BinOp { rhs, op: Dot, .. }, 1) => {
+                let FunCall { args, .. } = self.ast.exprs[rhs] else {
+                    panic!("Should have been prevented by type checking");
+                };
+                Some(self.call_by_val(args))
+            }
+            (
+                BinOp {
+                    op: Binary::Dot,
+                    rhs,
+                    ..
+                },
+                _,
+            ) => {
+                let rhs_val = self.state.values.pop().unwrap();
+                let lhs_val = self.state.values.pop().unwrap();
+                let FunCall { name, .. } = self.ast.exprs[rhs] else {
+                    panic!("Should have been prevented by type checking");
+                };
+                let method = self.ast.get_slice(name);
+
+                match method {
+                    "push" => {
+                        self.state.memory.push_method(
+                            self.state.memory.deref(lhs_val),
+                            self.state.memory.index_array(rhs_val, 0),
+                        );
+                        self.state.values.push(Value::Constant(Constant::Unit));
+                    }
+                    "pop" => {
+                        let pop_value = self.state.memory.pop_method(lhs_val);
+                        self.state.values.push(pop_value);
+                    }
+                    "replace" => {
+                        let value = self.state.memory.replace_method(lhs_val, rhs_val);
+                        todo!()
+                        // self.memory.replace_method(index, var, todo!());
+                    }
+                    "len" => {
+                        let len_value = self
+                            .state
+                            .memory
+                            .len_method(self.state.memory.deref(lhs_val));
+                        self.state
+                            .values
+                            .push(Value::Constant(Constant::Int(len_value as u32)));
+                    }
+                    _ => {
+                        panic!("Method '{}' not supported", method);
+                    }
+                };
+                self.state.memory.free(rhs_val);
+                self.ret()
+            }
+            (BinOp { lhs, .. }, 0) => Some(self.call(lhs)),
+            (BinOp { rhs, .. }, 1) => Some(self.call(rhs)),
+            (BinOp { op, .. }, _) => {
                 let rhs_value = self.state.values.pop().unwrap();
                 let lhs_value = self.state.values.pop().unwrap();
                 self.state
@@ -385,8 +411,7 @@ impl<T: SmolAPI> Iterator for ASTInterpreter<'_, T> {
             (TypeInfo { expr, .. }, 0) => Some(self.call(expr)),
             (TypeInfo { .. }, _) => self.ret(),
             (EmptyTuple, _) | (EmptyVec, _) => {
-                let block = self.state.memory.alloc();
-                self.state.values.push(Value::Heap { block, offset: 0 });
+                self.state.values.push(self.state.memory.alloc());
                 self.ret()
             }
             (Unknown, _) => {

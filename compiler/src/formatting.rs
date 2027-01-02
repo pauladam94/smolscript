@@ -1,5 +1,5 @@
 use crate::api::SmolAPI;
-use crate::ast::{AST, Binary, Constant, ExprId, ExprNode, ExprView, Method, Unary};
+use crate::ast::{AST, Binary, Constant, ExprId, ExprNode, ExprView, Unary};
 use crate::ast::{TypeId, TypeView};
 use crate::ast_interpreter::interpreter::{ASTInterpreter, Frame};
 use crate::ast_interpreter::memory::Memory;
@@ -76,19 +76,6 @@ impl Display for ExprView<'_, '_> {
             Index { body, index, .. } => {
                 write!(f, "{}[{}]", self.ast.show(body), self.ast.show(index))
             }
-            MethodCall {
-                index,
-                method,
-                args,
-                ..
-            } => {
-                write!(
-                    f,
-                    "{}.{method}({})",
-                    self.ast.show(index),
-                    self.ast.show(args)
-                )
-            }
             APICall { name, args } | FunCall { name, args } => {
                 write!(f, "{}{}", self.ast.show(name), self.ast.show(args))
             }
@@ -118,7 +105,7 @@ impl Display for ExprView<'_, '_> {
             }
             Text => write!(f, "\"{}\"", self.ast.get_slice(self.id)),
             Const(value) => write!(f, "{value}"),
-            BinaryOp { lhs, op, rhs, .. } => {
+            BinOp { lhs, op, rhs, .. } => {
                 write!(f, "({} {op} {})", self.ast.show(lhs), self.ast.show(rhs))
             }
             UnaryOp { lhs, op, .. } => {
@@ -190,19 +177,11 @@ impl Display for Binary {
             Binary::LessThanEqual => write!(f, "<="),
             Binary::MoreThan => write!(f, ">"),
             Binary::MoreThanEqual => write!(f, ">="),
+            Binary::Dot => write!(f, "."),
         }
     }
 }
-impl Display for Method {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        match self {
-            Method::Push => write!(f, "push"),
-            Method::Pop => write!(f, "pop"),
-            Method::Replace => write!(f, "replace"),
-            Method::Len => write!(f, "len"),
-        }
-    }
-}
+
 impl Display for Constant {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         match self {

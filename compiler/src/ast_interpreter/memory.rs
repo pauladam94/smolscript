@@ -29,15 +29,17 @@ impl<'src> Memory<'src> {
     }
 
     ///
-    pub fn get_value(&self, var: &'src str) -> Value {
-        self.stack
+    pub fn get_value(&mut self, var: &'src str) -> Value {
+        let var_value = self
+            .stack
             .iter()
             .rev()
             .find(|(x, _)| *x == var)
             .map_or_else(
                 || unreachable!("Variable '{var}' should be in the stack but is not find."),
                 |(_, v)| v.clone(),
-            )
+            );
+        self.clone_value(var_value)
     }
 
     pub fn get_ref_value(&self, var: &'src str) -> Value {
@@ -95,15 +97,19 @@ impl<'src> Memory<'src> {
         self.heap[block].as_ref().unwrap().len()
     }
 
-    pub(crate) fn alloc(&mut self) -> usize {
-        for i in 0..self.heap.len() {
-            if self.heap[i] == None {
-                self.heap[i] = Some(Vec::new());
-                return i;
+    /// Returns a valid pointer of a fresh empty block of memory
+    pub(crate) fn alloc(&mut self) -> Value {
+        for block in 0..self.heap.len() {
+            if self.heap[block] == None {
+                self.heap[block] = Some(Vec::new());
+                return Value::Heap { block, offset: 0 };
             }
         }
         self.heap.push(Some(Vec::new()));
-        self.heap.len() - 1
+        Value::Heap {
+            block: self.heap.len() - 1,
+            offset: 0,
+        }
     }
 
     pub(crate) fn index_array(&self, array: Value, arg: usize) -> Value {
@@ -120,13 +126,31 @@ impl<'src> Memory<'src> {
         self.heap[block] = None;
     }
 
+    fn clone_value(&mut self, value: Value) -> Value {
+        match value {
+            Value::Constant(_) => value,
+            Value::Stack(_) => panic!("No clone on stack ?"),
+            Value::Heap { .. } => {
+                let new_block = self.alloc();
+                let len = self.len_method(value);
+                for offset in 0..len {
+                    let v = self.index_array(value, offset);
+                    let clone_value = self.clone_value(v);
+                    self.push_method(new_block, clone_value);
+                }
+                new_block
+            }
+        }
+    }
+
     fn drop_value(&mut self, value: Value) {
         match value {
             Value::Constant(_) => {}
             Value::Stack(_) => {}
-            Value::Heap { block, .. } => {
-                let block_values = self.heap[block].clone().unwrap();
-                for v in block_values.into_iter() {
+            Value::Heap { .. } => {
+                let len = self.len_method(value);
+                for offset in 0..len {
+                    let v = self.index_array(value, offset);
                     self.drop_value(v)
                 }
                 self.free(value);

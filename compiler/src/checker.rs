@@ -121,12 +121,6 @@ impl<'a, 'src> Checker<'a, 'src> {
                 // self.unwrap_array_type();
                 None
             }
-            // TODO
-            MethodCall {
-                index,
-                method,
-                args,
-            } => None,
             APICall { .. } => {
                 panic!("Parser should not generate APICall nodes.")
             }
@@ -151,7 +145,7 @@ impl<'a, 'src> Checker<'a, 'src> {
             If { cond, yes, no } => None,
             Text => Some(self.ast.types.alloc(TypeNode::String)),
             Const(value) => None,
-            BinaryOp { lhs, op, rhs } => None,
+            BinOp { lhs, op, rhs } => None,
             UnaryOp { lhs, op } => None,
             TypeInfo { expr, t } => None,
             EmptyTuple => {
