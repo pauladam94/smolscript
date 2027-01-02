@@ -7,3 +7,5 @@ fn empty(
 }
 
 /* here a comment /* bro */ */
+
+/* this also works because at the end of a file

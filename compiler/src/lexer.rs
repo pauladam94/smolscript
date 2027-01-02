@@ -218,16 +218,38 @@ impl Display for Token {
         }
     }
 }
+fn skip_multiline_comments(lex: &mut Lexer<Token>) -> Skip {
+    let rest = lex.remainder();
+    let mut depth = 1; // the first "/*" is already consumed
+    let mut offset = 0;
 
-fn skip_multiline_comments(lexer: &mut Lexer<Token>) -> Skip {
-    loop {
-        match lexer.next() {
-            Some(Ok(t)) => {
-                if t == Token::EndMultiLineComments {
-                    return Skip;
-                }
+    let end = loop {
+        let tail = &rest[offset..];
+        let Some(close) = tail.find("*/") else {
+            lex.bump(rest.len());
+            return Skip // unterminated comment
+        };
+
+        // `close + 1` so that "/*/" is read as an opening "/*"
+        if let Some(open) = tail[..close + 1].find("/*") {
+            depth += 1;
+            offset += open + 2;
+        } else {
+            depth -= 1;
+            if depth == 0 {
+                break offset + close; // start of the final "*/"
             }
-            Some(Err(())) | None => return Skip,
+            offset += close + 2;
         }
+    };
+
+    // keep the position right across lines
+    let body = &rest[..end];
+    lex.extras.pos.line += body.matches('\n').count() as u32;
+    if let Some(nl) = body.rfind('\n') {
+        lex.extras.pos.column = (lex.span().end + nl + 1) as u32;
     }
+
+    lex.bump(end + 2);
+    Skip
 }
